@@ -180,3 +180,52 @@ class TestInvalidLiterals:
 
     def test_scientific_notation(self):
         assert evaluate("1e10") == Decimal("10000000000")
+
+
+class TestNamedVars:
+    def test_simple(self):
+        assert evaluate("x * 2 + value", {"x": Decimal("5"), "value": Decimal("10")}) == Decimal("20")
+
+    def test_mixed_with_uuid(self):
+        expr = "{550e8400-e29b-41d4-a716-446655440000} + y"
+        vars = {TEST_UUID: Decimal("1"), "y": Decimal("2")}
+        assert evaluate(expr, vars) == Decimal("3")
+
+    def test_int_value(self):
+        assert evaluate("x + 1", {"x": 41}) == Decimal("42")
+
+    def test_float_value(self):
+        assert evaluate("x + 0.5", {"x": 2.5}) == Decimal("3")
+
+    def test_str_value(self):
+        assert evaluate("x * 2", {"x": "21"}) == Decimal("42")
+
+    def test_bool_value(self):
+        assert evaluate("x + 0", {"x": True}) == Decimal("1")
+
+    def test_bad_str_value(self):
+        with pytest.raises(ValueError, match="x"):
+            evaluate("x", {"x": "not_a_number"})
+
+    def test_bad_value_type(self):
+        with pytest.raises(TypeError):
+            evaluate("x", {"x": None})
+
+    def test_missing_named_var(self):
+        with pytest.raises(RuntimeError, match="Variable not found: y"):
+            evaluate("x + y", {"x": 1})
+
+    def test_name_shadowing_function(self):
+        assert evaluate("sqrt + 1", {"sqrt": 3}) == Decimal("4")
+
+    def test_keyword_cannot_be_var(self):
+        with pytest.raises(ValueError):
+            evaluate("and + 1", {"and": 1})
+
+    def test_uuid_str_key_still_works(self):
+        expr = "{550e8400-e29b-41d4-a716-446655440000} * 2"
+        assert evaluate(expr, {"550e8400-e29b-41d4-a716-446655440000": 21}) == Decimal("42")
+
+    def test_spec_acceptance(self):
+        result = CompiledExpression("x * 2 + value").evaluate({"x": 5, "value": "10"})
+        assert result == Decimal("20")

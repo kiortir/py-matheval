@@ -6,8 +6,54 @@ use crate::parser::ast::VarId;
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
 use pyo3::{Bound, PyResult, pyclass, pymethods};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
+use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
+use std::str::FromStr;
 use uuid::Uuid;
+
+fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
+    if let Ok(u) = key.extract::<Uuid>() {
+        return Ok(VarId::Uuid(u));
+    }
+    if let Ok(s) = key.extract::<String>() {
+        if let Ok(u) = Uuid::parse_str(&s) {
+            return Ok(VarId::Uuid(u));
+        }
+        return Ok(VarId::Name(s));
+    }
+    Err(pyo3::exceptions::PyTypeError::new_err(
+        "Variable keys must be UUID or str",
+    ))
+}
+
+fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decimal> {
+    if let Ok(d) = value.extract::<Decimal>() {
+        return Ok(d);
+    }
+    if let Ok(i) = value.extract::<i64>() {
+        return Ok(Decimal::from(i));
+    }
+    if let Ok(f) = value.extract::<f64>() {
+        return Decimal::from_f64(f).ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(format!(
+                "Invalid float value for key '{}': not finite",
+                key
+            ))
+        });
+    }
+    if let Ok(s) = value.extract::<String>() {
+        return Decimal::from_str(&s).map_err(|e| {
+            pyo3::exceptions::PyValueError::new_err(format!(
+                "Invalid numeric string for key '{}': {}",
+                key, e
+            ))
+        });
+    }
+    Err(pyo3::exceptions::PyTypeError::new_err(format!(
+        "Unsupported value type for key '{}': expected Decimal, int, float or str",
+        key
+    )))
+}
 
 #[pyclass]
 #[gen_stub_pyclass]
@@ -43,29 +89,10 @@ impl CompiledExpression {
 
         if let Some(dict) = vars {
             for (key, value) in dict.iter() {
-                let key_uuid = match key.extract::<Uuid>() {
-                    Ok(uuid) => uuid,
-                    Err(_) => {
-                        // Fallback: пробуем как строку и конвертируем в UUID
-                        let key_str = key.extract::<String>()?;
-                        Uuid::parse_str(&key_str).map_err(|e| {
-                            pyo3::exceptions::PyValueError::new_err(format!(
-                                "Invalid UUID format for key '{}': {}",
-                                key_str, e
-                            ))
-                        })?
-                    }
-                };
-                let value_dec = match value.extract::<Decimal>() {
-                    Ok(dec) => dec,
-                    Err(e) => {
-                        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                            "Failed to convert value for key '{}' to Decimal: {}",
-                            key_uuid, e
-                        )));
-                    }
-                };
-                ctx.vars.insert(VarId::Uuid(key_uuid), value_dec);
+                let varid = key_to_varid(&key)?;
+                let key_desc = varid.to_string();
+                let value_dec = value_to_decimal(&value, &key_desc)?;
+                ctx.vars.insert(varid, value_dec);
             }
         }
 

@@ -1,5 +1,5 @@
 // auto-generated: "lalrpop 0.23.1"
-// sha3: 24d4937776f00280c659b365e806df92bb803dc7686a24aab276b0bcd405e828
+// sha3: 7b84d6bc3f8541ef20727b235cb52782108c593b46aa624477662f3193f98a47
 use crate::parser::ast::{Expr, VarId};
 use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
@@ -40,142 +40,140 @@ mod __parse__Expr {
     }
     const __ACTION: &[i8] = &[
         // State 0
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 1
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 2
-        39, 0, 40, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 0,
         // State 3
-        39, 0, 40, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 0,
         // State 4
-        39, 0, 40, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 0,
         // State 5
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 6
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 7
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 8
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 9
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 10
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 11
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 12
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 13
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 14
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 15
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 16
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 17
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 18
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 19
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 20
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 21
-        39, 0, 40, 0, 0, 2, 66, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 65, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 22
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 23
-        39, 0, 40, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 38, 0,
+        38, 0, 39, 0, 0, 2, 0, 0, 3, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 37, 0,
         // State 24
         0, 0, 0, 6, 0, 0, -16, 0, 0, -16, 0, 0, 0, -16, 7, 8, 9, 10, 11, -16, 0, -16, 0, -16, 0, 0,
         // State 25
-        0, 0, 0, 0, 0, 0, -27, 0, 0, -27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0,
+        0, 0, 0, 0, 0, 0, -25, 0, 0, -25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0,
         // State 26
-        0, 0, 0, 0, 0, 0, -35, 0, 0, -35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, -35, 0, -35, 0, 0,
+        0, 0, 0, 0, 0, 0, -34, 0, 0, -34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, -34, 0, -34, 0, 0,
         // State 27
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // State 28
-        0, 0, 0, -32, -32, 0, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, 0, -32, 0, 0,
-        // State 29
         0, 0, 0, -3, 0, 0, -3, 0, 14, -3, 15, 0, 0, -3, -3, -3, -3, -3, -3, -3, 0, -3, 0, -3, 0, 0,
+        // State 29
+        0, 0, 0, -28, -28, 0, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, 0, -28, 0, 0,
         // State 30
-        0, 0, 0, -30, -30, 0, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, 0, -30, 0, 0,
-        // State 31
         0, 0, 0, 0, 0, 0, -17, 0, 0, -17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        // State 31
+        0, 0, 0, -22, 16, 0, -22, 17, -22, -22, -22, 18, 19, -22, -22, -22, -22, -22, -22, -22, 0, -22, 0, -22, 0, 0,
         // State 32
-        0, 0, 0, -24, 16, 0, -24, 17, -24, -24, -24, 18, 19, -24, -24, -24, -24, -24, -24, -24, 0, -24, 0, -24, 0, 0,
+        0, 0, 0, -38, -38, 0, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, 0, -38, 0, 0,
         // State 33
-        0, 0, 0, -39, -39, 0, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, 0, -39, 0, 0,
-        // State 34
         0, 0, 0, 0, 0, 0, -5, 0, 0, -5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, -5, 0, 0,
+        // State 34
+        0, 0, 0, -27, -27, 0, -27, -27, -27, -27, -27, -27, -27, -27, -27, -27, -27, -27, -27, -27, 21, -27, 0, -27, 0, 0,
         // State 35
-        0, 0, 0, -29, -29, 0, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, 21, -29, 0, -29, 0, 0,
+        0, 0, 0, -29, -29, 0, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, -29, 0, -29, 0, 0,
         // State 36
-        0, 0, 0, -31, -31, 0, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, 0, -31, 0, 0,
+        0, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // State 37
-        0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, -23, -23, 0, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, 0, -23, 0, 0,
         // State 38
-        0, 0, 0, -25, -25, 0, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, -25, 0, -25, 0, 0,
+        0, 0, 0, -40, -40, 22, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, 0, -40, 0, 0,
         // State 39
-        0, 0, 0, 0, 0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // State 40
-        0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, -35, -35, 0, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, -35, 0, -35, 0, 0,
         // State 41
         0, 0, 0, -36, -36, 0, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, -36, 0, -36, 0, 0,
         // State 42
         0, 0, 0, -37, -37, 0, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, -37, 0, -37, 0, 0,
         // State 43
-        0, 0, 0, -38, -38, 0, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, -38, 0, -38, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 62,
         // State 44
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63,
-        // State 45
         0, 0, 0, 0, 0, 0, -11, 0, 0, -11, 0, 0, 0, -11, 0, 0, 0, 0, 0, -11, 0, -11, 0, -11, 0, 0,
-        // State 46
+        // State 45
         0, 0, 0, 0, 0, 0, -12, 0, 0, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, -12, 0, -12, 0, -12, 0, 0,
-        // State 47
+        // State 46
         0, 0, 0, 0, 0, 0, -13, 0, 0, -13, 0, 0, 0, -13, 0, 0, 0, 0, 0, -13, 0, -13, 0, -13, 0, 0,
-        // State 48
+        // State 47
         0, 0, 0, 0, 0, 0, -10, 0, 0, -10, 0, 0, 0, -10, 0, 0, 0, 0, 0, -10, 0, -10, 0, -10, 0, 0,
-        // State 49
+        // State 48
         0, 0, 0, 0, 0, 0, -14, 0, 0, -14, 0, 0, 0, -14, 0, 0, 0, 0, 0, -14, 0, -14, 0, -14, 0, 0,
-        // State 50
+        // State 49
         0, 0, 0, 0, 0, 0, -15, 0, 0, -15, 0, 0, 0, -15, 0, 0, 0, 0, 0, -15, 0, -15, 0, -15, 0, 0,
+        // State 50
+        0, 0, 0, 0, 0, 0, -24, 0, 0, -24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // State 51
-        0, 0, 0, 0, 0, 0, -26, 0, 0, -26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        // State 52
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        // State 53
+        // State 52
         0, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 0, -1, -1, -1, -1, -1, -1, -1, 0, -1, 0, -1, 0, 0,
-        // State 54
+        // State 53
         0, 0, 0, -2, 0, 0, -2, 0, 0, -2, 0, 0, 0, -2, -2, -2, -2, -2, -2, -2, 0, -2, 0, -2, 0, 0,
-        // State 55
-        0, 0, 0, -23, 0, 0, -23, 0, -23, -23, -23, 0, 0, -23, -23, -23, -23, -23, -23, -23, 0, -23, 0, -23, 0, 0,
-        // State 56
-        0, 0, 0, -20, 0, 0, -20, 0, -20, -20, -20, 0, 0, -20, -20, -20, -20, -20, -20, -20, 0, -20, 0, -20, 0, 0,
-        // State 57
+        // State 54
         0, 0, 0, -21, 0, 0, -21, 0, -21, -21, -21, 0, 0, -21, -21, -21, -21, -21, -21, -21, 0, -21, 0, -21, 0, 0,
+        // State 55
+        0, 0, 0, -18, 0, 0, -18, 0, -18, -18, -18, 0, 0, -18, -18, -18, -18, -18, -18, -18, 0, -18, 0, -18, 0, 0,
+        // State 56
+        0, 0, 0, -19, 0, 0, -19, 0, -19, -19, -19, 0, 0, -19, -19, -19, -19, -19, -19, -19, 0, -19, 0, -19, 0, 0,
+        // State 57
+        0, 0, 0, -20, 0, 0, -20, 0, -20, -20, -20, 0, 0, -20, -20, -20, -20, -20, -20, -20, 0, -20, 0, -20, 0, 0,
         // State 58
-        0, 0, 0, -22, 0, 0, -22, 0, -22, -22, -22, 0, 0, -22, -22, -22, -22, -22, -22, -22, 0, -22, 0, -22, 0, 0,
-        // State 59
         0, 0, 0, 0, 0, 0, -4, 0, 0, -4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -4, 0, 0,
+        // State 59
+        0, 0, 0, -26, -26, 0, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, 0, -26, 0, -26, 0, 0,
         // State 60
-        0, 0, 0, -28, -28, 0, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, -28, 0, -28, 0, -28, 0, 0,
+        0, 0, 0, -32, -32, 0, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, -32, 0, -32, 0, 0,
         // State 61
-        0, 0, 0, -33, -33, 0, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, -33, 0, -33, 0, 0,
+        0, 0, 0, -39, -39, 0, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, -39, 0, -39, 0, 0,
         // State 62
-        0, 0, 0, -40, -40, 0, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, -40, 0, -40, 0, 0,
+        0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         // State 63
-        0, 0, 0, 0, 0, 0, 67, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        // State 64
         0, 0, 0, 0, 0, 0, -7, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        // State 64
+        0, 0, 0, -31, -31, 0, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, -31, 0, -31, 0, 0,
         // State 65
-        0, 0, 0, -19, -19, 0, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, -19, 0, -19, 0, 0,
+        0, 0, 0, -30, -30, 0, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, -30, 0, -30, 0, 0,
         // State 66
-        0, 0, 0, -18, -18, 0, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, -18, 0, -18, 0, 0,
+        0, 0, 0, 0, 0, 0, -33, 0, 0, -33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -33, 0, -33, 0, 0,
         // State 67
-        0, 0, 0, 0, 0, 0, -34, 0, 0, -34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -34, 0, -34, 0, 0,
-        // State 68
         0, 0, 0, 0, 0, 0, -6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
     fn __action(state: i8, integer: usize) -> i8 {
@@ -233,153 +231,150 @@ mod __parse__Expr {
         // State 24
         -16,
         // State 25
-        -27,
+        -25,
         // State 26
-        -35,
+        -34,
         // State 27
         -41,
         // State 28
-        -32,
-        // State 29
         -3,
+        // State 29
+        -28,
         // State 30
-        -30,
-        // State 31
         -17,
+        // State 31
+        -22,
         // State 32
-        -24,
+        -38,
         // State 33
-        -39,
-        // State 34
         -5,
+        // State 34
+        -27,
         // State 35
         -29,
         // State 36
-        -31,
-        // State 37
         0,
+        // State 37
+        -23,
         // State 38
-        -25,
+        -40,
         // State 39
         0,
         // State 40
-        0,
+        -35,
         // State 41
         -36,
         // State 42
         -37,
         // State 43
-        -38,
+        0,
         // State 44
-        0,
-        // State 45
         -11,
-        // State 46
+        // State 45
         -12,
-        // State 47
+        // State 46
         -13,
-        // State 48
+        // State 47
         -10,
-        // State 49
+        // State 48
         -14,
-        // State 50
+        // State 49
         -15,
+        // State 50
+        -24,
         // State 51
-        -26,
-        // State 52
         0,
-        // State 53
+        // State 52
         -1,
-        // State 54
+        // State 53
         -2,
-        // State 55
-        -23,
-        // State 56
-        -20,
-        // State 57
+        // State 54
         -21,
+        // State 55
+        -18,
+        // State 56
+        -19,
+        // State 57
+        -20,
         // State 58
-        -22,
-        // State 59
         -4,
+        // State 59
+        -26,
         // State 60
-        -28,
+        -32,
         // State 61
-        -33,
+        -39,
         // State 62
-        -40,
+        0,
         // State 63
         0,
         // State 64
-        0,
+        -31,
         // State 65
-        -19,
+        -30,
         // State 66
-        -18,
+        -33,
         // State 67
-        -34,
-        // State 68
         0,
     ];
     fn __goto(state: i8, nt: usize) -> i8 {
         match nt {
             0 => match state {
-                5 => 45,
-                6 => 46,
-                7 => 47,
-                8 => 48,
-                9 => 49,
-                10 => 50,
-                13 => 53,
-                14 => 54,
+                5 => 44,
+                6 => 45,
+                7 => 46,
+                8 => 47,
+                9 => 48,
+                10 => 49,
+                13 => 52,
+                14 => 53,
                 _ => 24,
             },
             1 => match state {
-                19 => 59,
+                19 => 58,
                 _ => 25,
             },
             2 => match state {
-                23 => 68,
-                _ => 63,
+                23 => 67,
+                _ => 62,
             },
             4 => match state {
-                12 => 52,
+                12 => 51,
                 _ => 26,
             },
             5 => match state {
                 0 => 27,
-                1 => 40,
-                _ => 64,
+                1 => 39,
+                _ => 63,
             },
-            6 => 28,
-            7 => match state {
-                15 => 55,
-                16 => 56,
-                17 => 57,
-                18 => 58,
-                _ => 29,
+            6 => match state {
+                15 => 54,
+                16 => 55,
+                17 => 56,
+                18 => 57,
+                _ => 28,
             },
-            8 => 30,
+            7 => 29,
+            8 => match state {
+                11 => 50,
+                _ => 30,
+            },
             9 => match state {
-                11 => 51,
+                20 => 59,
                 _ => 31,
             },
             10 => match state {
-                20 => 60,
+                2 => 40,
+                3 => 41,
+                4 => 42,
                 _ => 32,
             },
             11 => match state {
-                2 => 41,
-                3 => 42,
-                4 => 43,
+                22 => 66,
                 _ => 33,
             },
-            12 => match state {
-                22 => 67,
-                _ => 34,
-            },
+            12 => 34,
             13 => 35,
-            14 => 36,
             _ => 0,
         }
     }
@@ -704,7 +699,7 @@ mod __parse__Expr {
             }
             17 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 4,
+                    states_to_pop: 3,
                     nonterminal_produced: 6,
                 }
             }
@@ -717,31 +712,31 @@ mod __parse__Expr {
             19 => {
                 __state_machine::SimulatedReduce::Reduce {
                     states_to_pop: 3,
-                    nonterminal_produced: 7,
+                    nonterminal_produced: 6,
                 }
             }
             20 => {
                 __state_machine::SimulatedReduce::Reduce {
                     states_to_pop: 3,
-                    nonterminal_produced: 7,
+                    nonterminal_produced: 6,
                 }
             }
             21 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 3,
-                    nonterminal_produced: 7,
+                    states_to_pop: 1,
+                    nonterminal_produced: 6,
                 }
             }
             22 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 3,
+                    states_to_pop: 1,
                     nonterminal_produced: 7,
                 }
             }
             23 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
-                    nonterminal_produced: 7,
+                    states_to_pop: 3,
+                    nonterminal_produced: 8,
                 }
             }
             24 => {
@@ -764,7 +759,7 @@ mod __parse__Expr {
             }
             27 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 3,
+                    states_to_pop: 1,
                     nonterminal_produced: 10,
                 }
             }
@@ -776,68 +771,68 @@ mod __parse__Expr {
             }
             29 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
-                    nonterminal_produced: 11,
+                    states_to_pop: 4,
+                    nonterminal_produced: 10,
                 }
             }
             30 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
-                    nonterminal_produced: 11,
+                    states_to_pop: 3,
+                    nonterminal_produced: 10,
                 }
             }
             31 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
-                    nonterminal_produced: 11,
+                    states_to_pop: 3,
+                    nonterminal_produced: 10,
                 }
             }
             32 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 3,
+                    states_to_pop: 5,
                     nonterminal_produced: 11,
                 }
             }
             33 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 5,
-                    nonterminal_produced: 12,
+                    states_to_pop: 1,
+                    nonterminal_produced: 11,
                 }
             }
             34 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
+                    states_to_pop: 2,
                     nonterminal_produced: 12,
                 }
             }
             35 => {
                 __state_machine::SimulatedReduce::Reduce {
                     states_to_pop: 2,
-                    nonterminal_produced: 13,
+                    nonterminal_produced: 12,
                 }
             }
             36 => {
                 __state_machine::SimulatedReduce::Reduce {
                     states_to_pop: 2,
-                    nonterminal_produced: 13,
+                    nonterminal_produced: 12,
                 }
             }
             37 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 2,
-                    nonterminal_produced: 13,
+                    states_to_pop: 1,
+                    nonterminal_produced: 12,
                 }
             }
             38 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 1,
+                    states_to_pop: 3,
                     nonterminal_produced: 13,
                 }
             }
             39 => {
                 __state_machine::SimulatedReduce::Reduce {
-                    states_to_pop: 3,
-                    nonterminal_produced: 14,
+                    states_to_pop: 1,
+                    nonterminal_produced: 13,
                 }
             }
             40 => __state_machine::SimulatedReduce::Accept,
@@ -989,12 +984,6 @@ mod __parse__Expr {
                 __reduce21(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             22 => {
-                __reduce22(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
-            }
-            23 => {
-                __reduce23(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
-            }
-            24 => {
                 // Number = r#"-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?"# => ActionFn(33);
                 let __sym0 = __pop_Variant0(__symbols);
                 let __start = __sym0.0.clone();
@@ -1004,7 +993,13 @@ mod __parse__Expr {
                     Err(e) => return Some(Err(e)),
                 };
                 __symbols.push((__start, __Symbol::Variant4(__nt), __end));
-                (1, 8)
+                (1, 7)
+            }
+            23 => {
+                __reduce23(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+            }
+            24 => {
+                __reduce24(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             25 => {
                 __reduce25(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -1465,47 +1460,6 @@ mod __parse__Expr {
         _: core::marker::PhantomData<(&'input ())>,
     ) -> (usize, usize)
     {
-        // FuncCall = r#"[a-zA-Z_][a-zA-Z0-9_]*"#, "(", Args, ")" => ActionFn(40);
-        assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant0(__symbols);
-        let __sym2 = __pop_Variant2(__symbols);
-        let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0.clone();
-        let __end = __sym3.2.clone();
-        let __nt = super::__action40::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (4, 6)
-    }
-    fn __reduce18<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // FuncCall = r#"[a-zA-Z_][a-zA-Z0-9_]*"#, "(", ")" => ActionFn(41);
-        assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant0(__symbols);
-        let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0.clone();
-        let __end = __sym2.2.clone();
-        let __nt = super::__action41::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 6)
-    }
-    fn __reduce19<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
         // Mul = Pow, "*", Mul => ActionFn(18);
         assert!(__symbols.len() >= 3);
         let __sym2 = __pop_Variant1(__symbols);
@@ -1515,9 +1469,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action18::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 7)
+        (3, 6)
     }
-    fn __reduce20<
+    fn __reduce18<
         'input,
     >(
         input: &'input str,
@@ -1535,9 +1489,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action19::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 7)
+        (3, 6)
     }
-    fn __reduce21<
+    fn __reduce19<
         'input,
     >(
         input: &'input str,
@@ -1555,9 +1509,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action20::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 7)
+        (3, 6)
     }
-    fn __reduce22<
+    fn __reduce20<
         'input,
     >(
         input: &'input str,
@@ -1575,9 +1529,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action21::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 7)
+        (3, 6)
     }
-    fn __reduce23<
+    fn __reduce21<
         'input,
     >(
         input: &'input str,
@@ -1592,9 +1546,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action22::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 7)
+        (1, 6)
     }
-    fn __reduce25<
+    fn __reduce23<
         'input,
     >(
         input: &'input str,
@@ -1612,9 +1566,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action2::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 9)
+        (3, 8)
     }
-    fn __reduce26<
+    fn __reduce24<
         'input,
     >(
         input: &'input str,
@@ -1629,9 +1583,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action3::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 9)
+        (1, 8)
     }
-    fn __reduce27<
+    fn __reduce25<
         'input,
     >(
         input: &'input str,
@@ -1649,9 +1603,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action23::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 10)
+        (3, 9)
     }
-    fn __reduce28<
+    fn __reduce26<
         'input,
     >(
         input: &'input str,
@@ -1666,9 +1620,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action24::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 10)
+        (1, 9)
     }
-    fn __reduce29<
+    fn __reduce27<
         'input,
     >(
         input: &'input str,
@@ -1683,9 +1637,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action29::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 11)
+        (1, 10)
     }
-    fn __reduce30<
+    fn __reduce28<
         'input,
     >(
         input: &'input str,
@@ -1700,9 +1654,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action30::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 11)
+        (1, 10)
     }
-    fn __reduce31<
+    fn __reduce29<
         'input,
     >(
         input: &'input str,
@@ -1711,15 +1665,39 @@ mod __parse__Expr {
         _: core::marker::PhantomData<(&'input ())>,
     ) -> (usize, usize)
     {
-        // Primary = FuncCall => ActionFn(31);
-        let __sym0 = __pop_Variant1(__symbols);
+        // Primary = r#"[a-zA-Z_][a-zA-Z0-9_]*"#, "(", Args, ")" => ActionFn(40);
+        assert!(__symbols.len() >= 4);
+        let __sym3 = __pop_Variant0(__symbols);
+        let __sym2 = __pop_Variant2(__symbols);
+        let __sym1 = __pop_Variant0(__symbols);
+        let __sym0 = __pop_Variant0(__symbols);
         let __start = __sym0.0.clone();
-        let __end = __sym0.2.clone();
-        let __nt = super::__action31::<>(input, __sym0);
+        let __end = __sym3.2.clone();
+        let __nt = super::__action40::<>(input, __sym0, __sym1, __sym2, __sym3);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 11)
+        (4, 10)
     }
-    fn __reduce32<
+    fn __reduce30<
+        'input,
+    >(
+        input: &'input str,
+        __lookahead_start: Option<&usize>,
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
+        _: core::marker::PhantomData<(&'input ())>,
+    ) -> (usize, usize)
+    {
+        // Primary = r#"[a-zA-Z_][a-zA-Z0-9_]*"#, "(", ")" => ActionFn(41);
+        assert!(__symbols.len() >= 3);
+        let __sym2 = __pop_Variant0(__symbols);
+        let __sym1 = __pop_Variant0(__symbols);
+        let __sym0 = __pop_Variant0(__symbols);
+        let __start = __sym0.0.clone();
+        let __end = __sym2.2.clone();
+        let __nt = super::__action41::<>(input, __sym0, __sym1, __sym2);
+        __symbols.push((__start, __Symbol::Variant1(__nt), __end));
+        (3, 10)
+    }
+    fn __reduce31<
         'input,
     >(
         input: &'input str,
@@ -1737,9 +1715,9 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action32::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (3, 11)
+        (3, 10)
     }
-    fn __reduce33<
+    fn __reduce32<
         'input,
     >(
         input: &'input str,
@@ -1759,9 +1737,9 @@ mod __parse__Expr {
         let __end = __sym4.2.clone();
         let __nt = super::__action6::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (5, 12)
+        (5, 11)
     }
-    fn __reduce34<
+    fn __reduce33<
         'input,
     >(
         input: &'input str,
@@ -1776,9 +1754,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action7::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 12)
+        (1, 11)
     }
-    fn __reduce35<
+    fn __reduce34<
         'input,
     >(
         input: &'input str,
@@ -1795,9 +1773,9 @@ mod __parse__Expr {
         let __end = __sym1.2.clone();
         let __nt = super::__action25::<>(input, __sym0, __sym1);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (2, 13)
+        (2, 12)
     }
-    fn __reduce36<
+    fn __reduce35<
         'input,
     >(
         input: &'input str,
@@ -1814,9 +1792,9 @@ mod __parse__Expr {
         let __end = __sym1.2.clone();
         let __nt = super::__action26::<>(input, __sym0, __sym1);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (2, 13)
+        (2, 12)
     }
-    fn __reduce37<
+    fn __reduce36<
         'input,
     >(
         input: &'input str,
@@ -1833,9 +1811,9 @@ mod __parse__Expr {
         let __end = __sym1.2.clone();
         let __nt = super::__action27::<>(input, __sym0, __sym1);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (2, 13)
+        (2, 12)
     }
-    fn __reduce38<
+    fn __reduce37<
         'input,
     >(
         input: &'input str,
@@ -1850,9 +1828,9 @@ mod __parse__Expr {
         let __end = __sym0.2.clone();
         let __nt = super::__action28::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
-        (1, 13)
+        (1, 12)
     }
-    fn __reduce39<
+    fn __reduce38<
         'input,
     >(
         input: &'input str,
@@ -1870,7 +1848,24 @@ mod __parse__Expr {
         let __end = __sym2.2.clone();
         let __nt = super::__action34::<>(input, __sym0, __sym1, __sym2);
         __symbols.push((__start, __Symbol::Variant5(__nt), __end));
-        (3, 14)
+        (3, 13)
+    }
+    fn __reduce39<
+        'input,
+    >(
+        input: &'input str,
+        __lookahead_start: Option<&usize>,
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
+        _: core::marker::PhantomData<(&'input ())>,
+    ) -> (usize, usize)
+    {
+        // Var = r#"[a-zA-Z_][a-zA-Z0-9_]*"# => ActionFn(35);
+        let __sym0 = __pop_Variant0(__symbols);
+        let __start = __sym0.0.clone();
+        let __end = __sym0.2.clone();
+        let __nt = super::__action35::<>(input, __sym0);
+        __symbols.push((__start, __Symbol::Variant5(__nt), __end));
+        (1, 13)
     }
 }
 #[allow(unused_imports)]
@@ -2339,10 +2334,13 @@ fn __action31<
     'input,
 >(
     input: &'input str,
-    (_, f, _): (usize, Expr, usize),
+    (_, name, _): (usize, &'input str, usize),
+    (_, _, _): (usize, &'input str, usize),
+    (_, args, _): (usize, Option<Vec<Expr>>, usize),
+    (_, _, _): (usize, &'input str, usize),
 ) -> Expr
 {
-    f
+    Expr::Call(name.to_string(), args.unwrap_or(vec![]))
 }
 
 #[allow(unused_variables)]
@@ -2393,13 +2391,10 @@ fn __action35<
     'input,
 >(
     input: &'input str,
-    (_, name, _): (usize, &'input str, usize),
-    (_, _, _): (usize, &'input str, usize),
-    (_, args, _): (usize, Option<Vec<Expr>>, usize),
-    (_, _, _): (usize, &'input str, usize),
-) -> Expr
+    (_, n, _): (usize, &'input str, usize),
+) -> VarId
 {
-    Expr::Call(name.to_string(), args.unwrap_or(vec![]))
+    VarId::Name(n.to_string())
 }
 
 #[allow(unused_variables)]
@@ -2477,7 +2472,7 @@ fn __action40<
         __2,
     );
     let __temp0 = (__start0, __temp0, __end0);
-    __action35(
+    __action31(
         input,
         __0,
         __1,
@@ -2506,7 +2501,7 @@ fn __action41<
         &__end0,
     );
     let __temp0 = (__start0, __temp0, __end0);
-    __action35(
+    __action31(
         input,
         __0,
         __1,
