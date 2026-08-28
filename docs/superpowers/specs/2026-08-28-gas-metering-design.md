@@ -75,7 +75,7 @@ pub fn opcode_cost(op: &OpCode, stack: &[Decimal]) -> u64; // таблица в�
 
 ### 6. Тесты (pytest, `TestGas` в py_matheval/tests/test_matheval.py)
 
-- Точная граница: `evaluate("1+2*3", gas=9)` → 9 (Ok); `gas=8` → GasExhaustedError.
+- Точная граница: `evaluate("1+2*3", gas=9)` → 7 (Ok, цена 9); `gas=8` → GasExhaustedError.
 - Степень: `evaluate("2^1000", gas=1003)` → OverflowError (газ хватает, исполнение ловит переполнение — порядок «газ, затем арифметика»); `gas=1002` → GasExhaustedError. Дешёвая степень без переполнения: `evaluate("1^1000000", gas=1000003)` → 1 (полная цена 1+1+1000001); `gas=1000002` → GasExhaustedError.
 - `gas=0` → GasExhaustedError; `gas=-1` → ValueError; `gas=None` → безлимит.
 - `isinstance(exc, RuntimeError)` is True; `pytest.raises(RuntimeError)` ловит GasExhaustedError.
