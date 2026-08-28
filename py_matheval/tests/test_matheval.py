@@ -102,6 +102,18 @@ class TestFunctions:
         with pytest.raises(RuntimeError, match="Function not found"):
             evaluate("foo(1)")
 
+    def test_abs_wrong_arg_count(self):
+        with pytest.raises(RuntimeError, match="Invalid argument count"):
+            evaluate("abs(1, 2)")
+
+    def test_max_no_args(self):
+        with pytest.raises(RuntimeError, match="Invalid argument count"):
+            evaluate("max()")
+
+    def test_min_no_args(self):
+        with pytest.raises(RuntimeError, match="Invalid argument count"):
+            evaluate("min()")
+
 
 class TestUuidVars:
     def test_uuid_var(self):
@@ -123,6 +135,13 @@ class TestBytecodeJson:
         expr = CompiledExpression("1 + {550e8400-e29b-41d4-a716-446655440000} * 2")
         restored = CompiledExpression.from_bytecode_json(expr.to_bytecode_json())
         assert restored.evaluate({TEST_UUID: Decimal("2")}) == Decimal("5")
+
+    def test_named_var_roundtrip(self):
+        expr = CompiledExpression("x + 1")
+        json_str = expr.to_bytecode_json()
+        assert '"LoadVar":{"Name":"x"}' in json_str
+        restored = CompiledExpression.from_bytecode_json(json_str)
+        assert restored.evaluate({"x": 41}) == Decimal("42")
 
 
 class TestOverflow:

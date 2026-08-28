@@ -44,7 +44,13 @@ pub fn average(args: Vec<Decimal>) -> Result<Decimal, VmError> {
 }
 
 pub fn max(args: Vec<Decimal>) -> Result<Decimal, VmError> {
-    Ok(*args.iter().max().unwrap_or(&Decimal::ZERO))
+    if args.is_empty() {
+        return Err(VmError::InvalidArgumentCount {
+            expected: 1,
+            got: 0,
+        });
+    }
+    Ok(*args.iter().max().unwrap())
 }
 
 pub fn round(args: Vec<Decimal>) -> Result<Decimal, VmError> {
