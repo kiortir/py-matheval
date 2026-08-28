@@ -5,7 +5,9 @@ build-backend = "maturin"
 [project]
 name = "py_matheval"
 requires-python = ">=3.8"
+license = "MIT"
 classifiers = [
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
