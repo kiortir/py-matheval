@@ -50,7 +50,7 @@ mod tests {
     use super::*;
 
     fn unary_chain(n: usize) -> String {
-        format!("{}1", "-".repeat(n))
+        format!("{}1{}", "-(".repeat(n), ")".repeat(n))
     }
 
     #[test]
@@ -80,7 +80,7 @@ mod tests {
     fn measure_depth_known_shapes() {
         assert_eq!(measure_depth(&to_ast("1", 1024).unwrap()), 1);
         assert_eq!(measure_depth(&to_ast("1+1", 1024).unwrap()), 2);
-        assert_eq!(measure_depth(&to_ast("--1", 1024).unwrap()), 3);
+        assert_eq!(measure_depth(&to_ast("-(-(1))", 1024).unwrap()), 3);
         assert_eq!(measure_depth(&to_ast("1+1+1", 1024).unwrap()), 3);
         assert_eq!(measure_depth(&to_ast("1 ? 2 : 3", 1024).unwrap()), 2);
         assert_eq!(measure_depth(&to_ast("min(1, 1+1)", 1024).unwrap()), 3);
@@ -201,7 +201,7 @@ mod tests {
     use super::*;
 
     fn unary_chain(n: usize) -> String {
-        format!("{}1", "-".repeat(n))
+        format!("{}1{}", "-(".repeat(n), ")".repeat(n))
     }
 
     #[test]
@@ -231,7 +231,7 @@ mod tests {
     fn measure_depth_known_shapes() {
         assert_eq!(measure_depth(&to_ast("1", 1024).unwrap()), 1);
         assert_eq!(measure_depth(&to_ast("1+1", 1024).unwrap()), 2);
-        assert_eq!(measure_depth(&to_ast("--1", 1024).unwrap()), 3);
+        assert_eq!(measure_depth(&to_ast("-(-(1))", 1024).unwrap()), 3);
         assert_eq!(measure_depth(&to_ast("1+1+1", 1024).unwrap()), 3);
         assert_eq!(measure_depth(&to_ast("1 ? 2 : 3", 1024).unwrap()), 2);
         assert_eq!(measure_depth(&to_ast("min(1, 1+1)", 1024).unwrap()), 3);
@@ -255,15 +255,15 @@ Note: Step 3 produces the complete final file (tests from Step 1 included verbat
 `src/runtime/expr.rs` — add import at line 5 (after the `ast::VarId` import):
 
 ```rust
-use crate::parser::parser::MAX_ALLOWED_DEPTH;
+use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
 ```
 
 Replace the constructor (lines 67-72):
 
 ```rust
     #[new]
-    #[pyo3(signature = (expression, max_depth = 15))]
-    fn new(expression: &str, max_depth: i64) -> PyResult<Self> {
+    fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
+        let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
         if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "max_depth must be between 1 and {}",
@@ -329,13 +329,13 @@ from py_matheval import CompiledExpression
 
 
 def test_default_limit_accepts_depth_15():
-    expr = CompiledExpression("-" * 14 + "1")
+    expr = CompiledExpression("-(" * 14 + "1" + ")" * 14)
     assert expr.evaluate() == 1
 
 
 def test_default_limit_rejects_depth_16():
     with pytest.raises(ValueError, match="nesting depth 16 exceeds max_depth 15"):
-        CompiledExpression("-" * 15 + "1")
+        CompiledExpression("-(" * 15 + "1" + ")" * 15)
 
 
 def test_custom_max_depth():
