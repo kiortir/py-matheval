@@ -159,3 +159,24 @@ class TestDivisionByZero:
     def test_mod(self):
         with pytest.raises(ZeroDivisionError):
             evaluate("7 % 0")
+
+
+class TestInvalidLiterals:
+    def test_too_big_scientific(self):
+        with pytest.raises(ValueError, match="Invalid decimal literal"):
+            evaluate("1e30")
+
+    def test_too_small_scale(self):
+        with pytest.raises(ValueError, match="Invalid decimal literal"):
+            evaluate("1e-30")
+
+    def test_too_long_int(self):
+        with pytest.raises(ValueError, match="Invalid decimal literal"):
+            evaluate("99999999999999999999999999999999")
+
+    def test_valid_extremes_still_ok(self):
+        assert evaluate("1e28") == Decimal("1E+28")
+        assert evaluate("1e-28") == Decimal("1E-28")
+
+    def test_scientific_notation(self):
+        assert evaluate("1e10") == Decimal("10000000000")

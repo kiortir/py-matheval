@@ -1,6 +1,7 @@
 // auto-generated: "lalrpop 0.23.1"
-// sha3: 801d564e0ddf8590f0545502edc954929004a2f5ecb662a535165321779c6bbd
+// sha3: 24d4937776f00280c659b365e806df92bb803dc7686a24aab276b0bcd405e828
 use crate::parser::ast::{Expr, VarId};
+use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
 use std::str::FromStr;
 use uuid::Uuid;
@@ -16,6 +17,7 @@ extern crate alloc;
 mod __parse__Expr {
 
     use crate::parser::ast::{Expr, VarId};
+    use lalrpop_util::ParseError;
     use rust_decimal::Decimal;
     use std::str::FromStr;
     use uuid::Uuid;
@@ -993,7 +995,16 @@ mod __parse__Expr {
                 __reduce23(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             24 => {
-                __reduce24(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // Number = r#"-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?"# => ActionFn(33);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0.clone();
+                let __end = __sym0.2.clone();
+                let __nt = match super::__action33::<>(input, __sym0) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant4(__nt), __end));
+                (1, 8)
             }
             25 => {
                 __reduce25(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -1583,23 +1594,6 @@ mod __parse__Expr {
         __symbols.push((__start, __Symbol::Variant1(__nt), __end));
         (1, 7)
     }
-    fn __reduce24<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // Number = r#"-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?"# => ActionFn(33);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0.clone();
-        let __end = __sym0.2.clone();
-        let __nt = super::__action33::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant4(__nt), __end));
-        (1, 8)
-    }
     fn __reduce25<
         'input,
     >(
@@ -1885,6 +1879,7 @@ pub use self::__parse__Expr::ExprParser;
 mod __intern_token {
     #![allow(unused_imports)]
     use crate::parser::ast::{Expr, VarId};
+    use lalrpop_util::ParseError;
     use rust_decimal::Decimal;
     use std::str::FromStr;
     use uuid::Uuid;
@@ -2371,9 +2366,11 @@ fn __action33<
 >(
     input: &'input str,
     (_, s, _): (usize, &'input str, usize),
-) -> Decimal
+) -> Result<Decimal,__lalrpop_util::ParseError<usize,Token<'input>,&'static str>>
 {
-    Decimal::from_str(s).unwrap()
+    Decimal::from_str(s)
+            .or_else(|_| Decimal::from_scientific(s))
+            .map_err(|_| ParseError::User { error: "Invalid decimal literal" })
 }
 
 #[allow(unused_variables)]
