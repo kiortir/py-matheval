@@ -6,6 +6,7 @@ import decimal
 import typing
 __all__ = [
     "CompiledExpression",
+    "GasExhaustedError",
 ]
 
 @typing.final
@@ -14,5 +15,8 @@ class CompiledExpression:
     @classmethod
     def from_bytecode_json(cls, json_str: builtins.str) -> CompiledExpression: ...
     def to_bytecode_json(self) -> builtins.str: ...
-    def evaluate(self, vars: typing.Optional[dict] = None) -> decimal.Decimal: ...
+    def evaluate(self, vars: typing.Optional[dict] = None, gas: typing.Optional[builtins.int] = None) -> decimal.Decimal: ...
+
+class GasExhaustedError(builtins.RuntimeError):
+    ...
 
