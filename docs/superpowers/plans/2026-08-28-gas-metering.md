@@ -219,7 +219,7 @@ mod tests {
     fn gas_limit_nine_allows_exact_expression() {
         let bytecode = Compiler::compile_str("1+2*3").unwrap();
         let ctx = Context::new();
-        assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(9));
+        assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(7));
     }
 
     #[test]
@@ -314,7 +314,7 @@ from py_matheval import CompiledExpression, GasExhaustedError
 ```python
 class TestGas:
     def test_exact_boundary_ok(self):
-        assert CompiledExpression("1+2*3").evaluate(gas=9) == Decimal("9")
+        assert CompiledExpression("1+2*3").evaluate(gas=9) == Decimal("7")
 
     def test_exact_boundary_exhausted(self):
         expr = CompiledExpression("1+2*3")
