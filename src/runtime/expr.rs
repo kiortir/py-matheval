@@ -3,6 +3,7 @@ use crate::vm::context::Context;
 use crate::vm::vm::run;
 use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
+use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
 use pyo3::{Bound, PyResult, pyclass, pymethods};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
@@ -65,8 +66,15 @@ pub struct CompiledExpression {
 #[pymethods]
 impl CompiledExpression {
     #[new]
-    fn new(expression: &str) -> PyResult<Self> {
-        let bytecode = Compiler::compile_str(expression)
+    fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
+        let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
+        if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "max_depth must be between 1 and {}",
+                MAX_ALLOWED_DEPTH
+            )));
+        }
+        let bytecode = Compiler::compile_str(expression, max_depth as usize)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
         Ok(CompiledExpression { bytecode })
     }

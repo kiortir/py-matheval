@@ -7,8 +7,8 @@ const UNRESOLVED_JUMP: usize = 0;
 pub struct Compiler;
 
 impl Compiler {
-    pub fn compile_str(input: &str) -> Result<Vec<OpCode>, String> {
-        let expr = to_ast(input)?;
+    pub fn compile_str(input: &str, max_depth: usize) -> Result<Vec<OpCode>, String> {
+        let expr = to_ast(input, max_depth)?;
         Ok(Self::compile_ast(&expr))
     }
 

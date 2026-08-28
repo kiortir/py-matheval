@@ -234,21 +234,21 @@ mod tests {
 
     #[test]
     fn gas_limit_nine_allows_exact_expression() {
-        let bytecode = Compiler::compile_str("1+2*3").unwrap();
+        let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
         let ctx = Context::new();
         assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(7));
     }
 
     #[test]
     fn gas_limit_eight_stops_expression() {
-        let bytecode = Compiler::compile_str("1+2*3").unwrap();
+        let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
         let ctx = Context::new();
         assert!(matches!(run(&bytecode, &ctx, Some(8)), Err(VmError::OutOfGas { .. })));
     }
 
     #[test]
     fn gas_none_is_unmetered() {
-        let bytecode = Compiler::compile_str("1+1").unwrap();
+        let bytecode = Compiler::compile_str("1+1", 1024).unwrap();
         let ctx = Context::new();
         assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::from(2));
     }
