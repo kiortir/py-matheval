@@ -1,0 +1,118 @@
+use crate::parser::ast::Expr;
+use crate::parser::parser::to_ast;
+
+use super::bytecode::OpCode;
+
+const UNRESOLVED_JUMP: usize = 0;
+pub struct Compiler;
+
+impl Compiler {
+    pub fn compile_str(input: &str) -> Result<Vec<OpCode>, String> {
+        let expr = to_ast(input)?;
+        Ok(Self::compile_ast(&expr))
+    }
+
+    pub fn compile_ast(expr: &Expr) -> Vec<OpCode> {
+        let mut out = Vec::new();
+        Self::emit(expr, &mut out);
+        out
+    }
+
+    fn emit(expr: &Expr, out: &mut Vec<OpCode>) {
+        match expr {
+            Expr::Number(n) => {
+                out.push(OpCode::PushConst(*n));
+            }
+
+            Expr::Add(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Add);
+            }
+
+            Expr::Sub(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Sub);
+            }
+
+            Expr::Mul(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Mul);
+            }
+
+            Expr::Div(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Div);
+            }
+
+            Expr::Neg(a) => {
+                Self::emit(a, out);
+                out.push(OpCode::Neg);
+            }
+
+            Expr::Var(name) => {
+                out.push(OpCode::LoadVar(name.clone()));
+            }
+
+            Expr::Call(name, args) => {
+                for arg in args {
+                    Self::emit(arg, out);
+                }
+                out.push(OpCode::Call(name.clone(), args.len()));
+            }
+
+            Expr::And(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::And);
+            }
+
+            Expr::Or(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Or);
+            }
+
+            Expr::Not(a) => {
+                Self::emit(a, out);
+                out.push(OpCode::Not);
+            }
+
+            Expr::Eq(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Eq);
+            }
+
+            Expr::Ternary(c, t, f) => {
+                Self::emit(c, out);
+                let jump_if_false = out.len();
+                out.push(OpCode::JumpIfFalse(UNRESOLVED_JUMP)); // patch later
+
+                Self::emit(t, out);
+                let jump_end = out.len();
+                out.push(OpCode::Jump(UNRESOLVED_JUMP));
+
+                let false_start = out.len();
+                Self::emit(f, out);
+
+                let end = out.len();
+
+                // patch jumps
+                out[jump_if_false] = OpCode::JumpIfFalse(false_start);
+                out[jump_end] = OpCode::Jump(end);
+            }
+
+            Expr::Pow(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Pow);
+            }
+
+            _ => todo!("{:?}", expr),
+        }
+    }
+}

@@ -1,0 +1,26 @@
+[package]
+name = "py_matheval"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+[lib]
+name = "py_matheval"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "0.28.2", features = [
+    "extension-module",
+    "rust_decimal",
+    "uuid",
+] }
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1.10", features = ["serde", "v4", "v7"] }
+rust_decimal = { version = "1.33", features = ["maths"] }
+lalrpop-util = "0.23.1"
+pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"] }
+serde_json = "1.0.149"
+
+[build-dependencies]
+lalrpop = "0.23.1"

@@ -1,0 +1,92 @@
+use crate::parser::ast::Expr;
+use rust_decimal::Decimal;
+use std::str::FromStr;
+use uuid::Uuid;
+
+grammar;
+
+pub Expr: Expr = {
+    <e:OrExpr> => e
+};
+
+OrExpr: Expr = {
+    <a:AndExpr> "or" <b:OrExpr> => Expr::Or(Box::new(a), Box::new(b)),
+    <a:AndExpr> => a
+};
+
+AndExpr: Expr = {
+    <a:Ternary> "and" <b:AndExpr> => Expr::And(Box::new(a), Box::new(b)),
+    <a:Ternary> => a
+};
+
+Ternary: Expr = {
+    <c:Compare> "?" <t:Compare> ":" <f:Ternary> =>
+        Expr::Ternary(Box::new(c), Box::new(t), Box::new(f)),
+    <c:Compare> => c
+};
+
+Compare: Expr = {
+    <a:Add> "==" <b:Add> => Expr::Eq(Box::new(a), Box::new(b)),
+    <a:Add> "!=" <b:Add> => Expr::Ne(Box::new(a), Box::new(b)),
+    <a:Add> "<"  <b:Add> => Expr::Lt(Box::new(a), Box::new(b)),
+    <a:Add> "<=" <b:Add> => Expr::Le(Box::new(a), Box::new(b)),
+    <a:Add> ">"  <b:Add> => Expr::Gt(Box::new(a), Box::new(b)),
+    <a:Add> ">=" <b:Add> => Expr::Ge(Box::new(a), Box::new(b)),
+    <a:Add> => a
+};
+
+Add: Expr = {
+    <a:Mul> "+" <b:Add> => Expr::Add(Box::new(a), Box::new(b)),
+    <a:Mul> "-" <b:Add> => Expr::Sub(Box::new(a), Box::new(b)),
+    <a:Mul> => a
+};
+
+Mul: Expr = {
+    <a:Pow> "*" <b:Mul> => Expr::Mul(Box::new(a), Box::new(b)),
+    <a:Pow> "/" <b:Mul> => Expr::Div(Box::new(a), Box::new(b)),
+    <a:Pow> "//" <b:Mul> => Expr::FloorDiv(Box::new(a), Box::new(b)),
+    <a:Pow> "%" <b:Mul> => Expr::Mod(Box::new(a), Box::new(b)),
+    <a:Pow> => a
+};
+
+Pow: Expr = {
+    <a:Unary> "^" <b:Pow> => Expr::Pow(Box::new(a), Box::new(b)), // right associative
+    <a:Unary> => a
+};
+
+Unary: Expr = {
+    "+" <e:Primary> => Expr::Pos(Box::new(e)),
+    "-" <e:Primary> => Expr::Neg(Box::new(e)),
+    "not" <e:Primary> => Expr::Not(Box::new(e)),
+    Primary => <>,
+};
+
+Primary: Expr = {
+    <n:Number> => Expr::Number(n),
+    <v:Var> => Expr::Var(v),
+    <f:FuncCall> => f,
+    "(" <e:Expr> ")" => e,
+};
+
+Number: Decimal = {
+    <s:r"-?\d+(\.\d+)?([eE][+-]?\d+)?" > => Decimal::from_str(s).unwrap()
+};
+
+Var: Uuid = {
+    "{" <u:r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"> "}" =>
+        Uuid::from_str(u).unwrap()
+};
+
+FuncCall: Expr = {
+    <name:r"[a-zA-Z_][a-zA-Z0-9_]*"> "(" <args:Args?> ")" =>
+        Expr::Call(name.to_string(), args.unwrap_or(vec![]))
+};
+
+Args: Vec<Expr> = {
+        <e:Expr> "," <r:Args> => {
+        let mut v = vec![e];
+        v.extend(r);
+        v
+    },
+    <e:Expr> => vec![e]
+};

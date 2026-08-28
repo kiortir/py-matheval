@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin>=1.13,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "py_matheval"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: Implementation :: PyPy",
+]
+dynamic = ["version"]
+dependencies = [
+    "maturin>=1.13.1",
+]
+
+[tool.maturin]
+python-source = "."              # Папка с Python кодом (корень)
+module-name = "py_matheval._lib"
+manylinux = "manylinux2014"
+# pre-build-command = "cargo run --bin stub_gen"
