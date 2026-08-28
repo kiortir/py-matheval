@@ -102,7 +102,7 @@ mod tests {
         let mut m = GasMeter::new(10);
         assert!(m.charge(3).is_ok());
         assert!(m.charge(3).is_ok());
-        assert!(matches!(m.charge(4), Err(VmError::OutOfGas { limit: 10, cost: 4, remaining: 4 })));
+        assert!(matches!(m.charge(5), Err(VmError::OutOfGas { limit: 10, cost: 5, remaining: 4 })));
     }
 
     #[test]
