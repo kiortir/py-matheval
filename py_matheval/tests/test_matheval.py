@@ -138,6 +138,14 @@ class TestOverflow:
         with pytest.raises(OverflowError):
             evaluate("10000000000000000000000000000 * 10")
 
+    def test_add_overflow(self):
+        with pytest.raises(OverflowError):
+            evaluate("50000000000000000000000000000 + 50000000000000000000000000000")
+
+    def test_function_add_overflow(self):
+        with pytest.raises(OverflowError):
+            evaluate("add(50000000000000000000000000000, 50000000000000000000000000000)")
+
 
 class TestDivisionByZero:
     def test_div(self):
