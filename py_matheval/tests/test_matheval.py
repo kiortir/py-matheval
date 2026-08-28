@@ -341,3 +341,9 @@ class TestGas:
         expr = CompiledExpression("1")
         with pytest.raises(RuntimeError, match="Out of gas"):
             expr.evaluate(gas=0)
+
+    def test_ternary_gas_counts_both_branches(self):
+        assert CompiledExpression("1 ? 2 : 3").evaluate(gas=4) == Decimal("2")
+        with pytest.raises(GasExhaustedError):
+            CompiledExpression("1 ? 2 : 3").evaluate(gas=3)
+        assert CompiledExpression("0 ? 2 : 3").evaluate(gas=3) == Decimal("3")
