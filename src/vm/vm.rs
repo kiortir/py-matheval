@@ -1,6 +1,7 @@
 use rust_decimal::{Decimal, MathematicalOps};
 
 use super::context::Context;
+use super::gas::{opcode_cost, GasMeter};
 use super::errors::VmError;
 use crate::compiler::bytecode::OpCode;
 
@@ -8,11 +9,15 @@ fn checked_op(v: Option<Decimal>, op: &str) -> Result<Decimal, VmError> {
     v.ok_or_else(|| VmError::Overflow(format!("{} overflow: result out of Decimal range", op)))
 }
 
-pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, VmError> {
+pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decimal, VmError> {
     let mut stack: Vec<Decimal> = Vec::new();
     let mut ip = 0;
+    let mut meter = gas.map(GasMeter::new);
 
     while ip < bytecode.len() {
+        if let Some(m) = meter.as_mut() {
+            m.charge(opcode_cost(&bytecode[ip], &stack))?;
+        }
         match &bytecode[ip] {
             OpCode::PushConst(v) => {
                 stack.push(*v);
@@ -219,4 +224,32 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, VmError> {
     }
 
     Ok(stack.pop().unwrap())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::compile::Compiler;
+    use crate::vm::errors::VmError;
+
+    #[test]
+    fn gas_limit_nine_allows_exact_expression() {
+        let bytecode = Compiler::compile_str("1+2*3").unwrap();
+        let ctx = Context::new();
+        assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(7));
+    }
+
+    #[test]
+    fn gas_limit_eight_stops_expression() {
+        let bytecode = Compiler::compile_str("1+2*3").unwrap();
+        let ctx = Context::new();
+        assert!(matches!(run(&bytecode, &ctx, Some(8)), Err(VmError::OutOfGas { .. })));
+    }
+
+    #[test]
+    fn gas_none_is_unmetered() {
+        let bytecode = Compiler::compile_str("1+1").unwrap();
+        let ctx = Context::new();
+        assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::from(2));
+    }
 }

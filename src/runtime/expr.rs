@@ -96,7 +96,7 @@ impl CompiledExpression {
             }
         }
 
-        let result = run(&self.bytecode, &ctx).map_err(|e| match e {
+        let result = run(&self.bytecode, &ctx, None).map_err(|e| match e {
             VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
             VmError::DivisionByZero => pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero"),
             other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
