@@ -5,10 +5,11 @@ use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
-use pyo3::{Bound, PyResult, pyclass, pymethods};
-use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
+use pyo3::{Bound, PyAny, PyResult, Python, pyclass, pyfunction, pymethods};
+use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
+use std::collections::BTreeSet;
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -60,6 +61,8 @@ fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decim
 #[gen_stub_pyclass]
 pub struct CompiledExpression {
     pub bytecode: Vec<OpCode>,
+    source: Option<String>,
+    max_depth: usize,
 }
 
 #[gen_stub_pymethods]
@@ -77,14 +80,22 @@ impl CompiledExpression {
         }
         let bytecode = Compiler::compile_str(expression, max_depth as usize)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
-        Ok(CompiledExpression { bytecode })
+        Ok(CompiledExpression {
+            bytecode,
+            source: Some(expression.to_string()),
+            max_depth: max_depth as usize,
+        })
     }
 
     #[classmethod]
     fn from_bytecode_json(_cls: &Bound<'_, PyType>, json_str: String) -> PyResult<Self> {
         let bytecode: Vec<OpCode> = serde_json::from_str(&json_str)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
-        Ok(CompiledExpression { bytecode })
+        Ok(CompiledExpression {
+            bytecode,
+            source: None,
+            max_depth: DEFAULT_MAX_DEPTH,
+        })
     }
 
     fn to_bytecode_json(&self) -> PyResult<String> {
@@ -92,8 +103,54 @@ impl CompiledExpression {
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
-    #[pyo3(signature = (vars=None, gas=None))]
-    fn evaluate(&self, vars: Option<Bound<'_, PyDict>>, gas: Option<i64>) -> PyResult<Decimal> {
+    fn variables(&self) -> Vec<String> {
+        let mut names = BTreeSet::new();
+        for op in &self.bytecode {
+            if let OpCode::LoadVar(id) = op {
+                names.insert(id.to_string());
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    fn __repr__(&self) -> String {
+        match &self.source {
+            Some(src) if self.max_depth == DEFAULT_MAX_DEPTH => {
+                format!("CompiledExpression('{}')", src)
+            }
+            Some(src) => format!("CompiledExpression('{}', max_depth={})", src, self.max_depth),
+            None => format!("<CompiledExpression ({} ops)>", self.bytecode.len()),
+        }
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.bytecode == other.bytecode
+    }
+
+    fn __reduce__<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<(Bound<'py, PyAny>, (String,), (Option<String>, usize))> {
+        let callable = py.get_type::<Self>().getattr("from_bytecode_json")?;
+        Ok((
+            callable,
+            (self.to_bytecode_json()?,),
+            (self.source.clone(), self.max_depth),
+        ))
+    }
+
+    fn __setstate__(&mut self, state: (Option<String>, usize)) {
+        self.source = state.0;
+        self.max_depth = state.1;
+    }
+
+    #[pyo3(signature = (vars = None, gas = None))]
+    fn evaluate(
+        &self,
+        py: Python<'_>,
+        vars: Option<Bound<'_, PyDict>>,
+        gas: Option<i64>,
+    ) -> PyResult<Decimal> {
         let gas_limit = match gas {
             None => None,
             Some(g) if g >= 0 => Some(g as u64),
@@ -115,13 +172,72 @@ impl CompiledExpression {
             }
         }
 
-        let result = run(&self.bytecode, &ctx, gas_limit).map_err(|e| match e {
-            VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
-            VmError::DivisionByZero => pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero"),
-            VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
-            other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
-        })?;
+        let result = py
+            .detach(|| run(&self.bytecode, &ctx, gas_limit))
+            .map_err(|e| match e {
+                VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
+                VmError::DivisionByZero => {
+                    pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero")
+                }
+                VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
+                other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
+            })?;
 
         Ok(result)
+    }
+}
+
+#[pyfunction]
+#[gen_stub_pyfunction]
+#[pyo3(signature = (expression, vars = None, gas = None, max_depth = None))]
+pub(crate) fn evaluate(
+    py: Python<'_>,
+    expression: &str,
+    vars: Option<Bound<'_, PyDict>>,
+    gas: Option<i64>,
+    max_depth: Option<i64>,
+) -> PyResult<Decimal> {
+    let compiled = CompiledExpression::new(expression, max_depth)?;
+    compiled.evaluate(py, vars, gas)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn variables_sorted_unique() {
+        let expr = CompiledExpression {
+            bytecode: vec![
+                OpCode::LoadVar(VarId::Name("b".to_string())),
+                OpCode::PushConst(Decimal::from(1)),
+                OpCode::LoadVar(VarId::Name("a".to_string())),
+                OpCode::LoadVar(VarId::Name("a".to_string())),
+                OpCode::LoadVar(VarId::Uuid(
+                    Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap(),
+                )),
+                OpCode::Add,
+            ],
+            source: None,
+            max_depth: DEFAULT_MAX_DEPTH,
+        };
+        assert_eq!(
+            expr.variables(),
+            vec![
+                "a".to_string(),
+                "b".to_string(),
+                "{550e8400-e29b-41d4-a716-446655440000}".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn variables_empty() {
+        let expr = CompiledExpression {
+            bytecode: vec![OpCode::PushConst(Decimal::from(2))],
+            source: None,
+            max_depth: DEFAULT_MAX_DEPTH,
+        };
+        assert!(expr.variables().is_empty());
     }
 }
