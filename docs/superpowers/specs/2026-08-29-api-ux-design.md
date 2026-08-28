@@ -105,7 +105,7 @@ fn __reduce__<'py>(
     py: Python<'py>,
 ) -> PyResult<(Bound<'py, PyAny>, (String,), (Option<String>, usize))> {
     let callable = py.get_type::<Self>().getattr("from_bytecode_json")?;
-    Ok((callable, (self.to_bytecode_json()?), (self.source.clone(), self.max_depth)))
+    Ok((callable, (self.to_bytecode_json(),), (self.source.clone(), self.max_depth)))
 }
 
 fn __setstate__(&mut self, state: (Option<String>, usize)) {
