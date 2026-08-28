@@ -66,6 +66,7 @@ pub struct CompiledExpression {
 #[pymethods]
 impl CompiledExpression {
     #[new]
+    #[pyo3(signature = (expression, max_depth = None))]
     fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
         let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
         if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
