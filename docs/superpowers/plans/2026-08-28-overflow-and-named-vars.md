@@ -675,7 +675,12 @@ class TestInvalidLiterals:
     def test_valid_extremes_still_ok(self):
         assert evaluate("1e28") == Decimal("1E+28")
         assert evaluate("1e-28") == Decimal("1E-28")
-```
+
+    def test_scientific_notation(self):
+        assert evaluate("1e10") == Decimal("10000000000")
+    ```
+
+(`test_scientific_notation` возвращает удалённый в Task 1 `test_scientific`: научная нотация сейчас паникует в `Decimal::from_str`, после этого таска парсится через `from_scientific`.)
 
 - [ ] **Step 2: Прогнать — новые падают (PanicException), остальные зелёные**
 
@@ -697,11 +702,13 @@ Primary: Expr = {
 
 Number: Result<Decimal, String> = {
     <s:r"-?\d+(\.\d+)?([eE][+-]?\d+)?"> =>
-        Decimal::from_str(s).map_err(|e| format!("Invalid decimal literal '{}': {}", s, e))
+        Decimal::from_str(s)
+            .or_else(|_| Decimal::from_scientific(s))
+            .map_err(|e| format!("Invalid decimal literal '{}': {}", s, e))
 };
 ```
 
-(`?` в действии `Primary` — оператор lalrpop для fallible-действий, превращает ошибку в `ParseError::UserError`; `to_ast` в `src/parser/parser.rs` уже сворачивает её в строку — не менять.)
+(`?` в действии `Primary` — оператор lalrpop для fallible-действий, превращает ошибку в `ParseError::UserError`; `to_ast` в `src/parser/parser.rs` уже сворачивает её в строку — не менять. `Decimal::from_str` в rust_decimal НЕ принимает научную нотацию — `1e10` сейчас паникует на `unwrap`; `from_scientific` парсит только форму с экспонентой и корректно отвергает выход за MAX_SCALE=28: `1e30`/`1e-30` → Err, `1e28`/`1e-28` → Ok. Поэтому цепочка `or_else`.)
 
 - [ ] **Step 4: Собрать, прогнать всё**
 
