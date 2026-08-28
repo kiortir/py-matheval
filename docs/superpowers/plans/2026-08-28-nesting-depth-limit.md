@@ -12,7 +12,7 @@
 
 - Work in `/home/kiortir/projects/py_matheval` on a new branch `feature/depth-limit` created from `main` (currently `09295e8`). Never commit on `main`.
 - Cargo needs PATH prefix: `PATH=$HOME/.cargo/bin:$PATH cargo test`
-- Python tooling lives in `.venv`: rebuild ext module after Rust changes with `PATH=$HOME/.cargo/bin:$PATH .venv/bin/maturin develop --skip-auditwheel`, run tests with `.venv/bin/pytest`
+- Python tooling lives in `.venv`: rebuild ext module after Rust changes with `PATH=$HOME/.cargo/bin:$PATH .venv/bin/maturin develop --uv` (local maturin 1.13.1 rejects `--skip-auditwheel`; `--uv` because the venv has no pip), run tests with `.venv/bin/pytest`
 - Test baselines: `cargo test` = 11 passed → 16 after Task 1; `.venv/bin/pytest` = 83 passed → 93 after Task 2
 - No code comments in any file (project convention)
 - Error message strings, verbatim:
@@ -262,6 +262,7 @@ Replace the constructor (lines 67-72):
 
 ```rust
     #[new]
+    #[pyo3(signature = (expression, max_depth = None))]
     fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
         let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
         if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
@@ -317,7 +318,7 @@ git commit -m "feat: limit expression nesting depth (configurable max_depth)"
 
 - [ ] **Step 1: Rebuild the extension module**
 
-Run: `PATH=$HOME/.cargo/bin:$PATH .venv/bin/maturin develop --skip-auditwheel`
+Run: `PATH=$HOME/.cargo/bin:$PATH .venv/bin/maturin develop --uv`
 Expected: build succeeds, ends with a line like `Built py_matheval to ...` / no error; the rebuilt `_lib` extension is installed into the venv/source tree.
 
 - [ ] **Step 2: Write the tests — create `py_matheval/tests/test_depth_limit.py`**
