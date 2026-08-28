@@ -1,8 +1,9 @@
 // auto-generated: "lalrpop 0.23.1"
-// sha3: e92f5718c23b057bef322fa503ceebb7e22ad67bea95e34518269374c87f072f
-use crate::parser::ast::Expr;
+// sha3: 801d564e0ddf8590f0545502edc954929004a2f5ecb662a535165321779c6bbd
+use crate::parser::ast::{Expr, VarId};
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use uuid::Uuid;
 #[allow(unused_extern_crates)]
 extern crate lalrpop_util as __lalrpop_util;
 #[allow(unused_imports)]
@@ -14,9 +15,10 @@ extern crate alloc;
 #[allow(explicit_outlives_requirements, non_snake_case, non_camel_case_types, unused_mut, unused_variables, unused_imports, unused_parens, clippy::needless_lifetimes, clippy::type_complexity, clippy::needless_return, clippy::too_many_arguments, clippy::match_single_binding, clippy::clone_on_copy, clippy::unit_arg)]
 mod __parse__Expr {
 
-    use crate::parser::ast::Expr;
+    use crate::parser::ast::{Expr, VarId};
     use rust_decimal::Decimal;
     use std::str::FromStr;
+    use uuid::Uuid;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
     #[allow(unused_imports)]
@@ -32,7 +34,7 @@ mod __parse__Expr {
         Variant2(Vec<Expr>),
         Variant3(Option<Vec<Expr>>),
         Variant4(Decimal),
-        Variant5(String),
+        Variant5(VarId),
     }
     const __ACTION: &[i8] = &[
         // State 0
@@ -1096,7 +1098,7 @@ mod __parse__Expr {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, String, usize)
+    ) -> (usize, VarId, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant5(__v), __r)) => (__l, __v, __r),
@@ -1882,9 +1884,10 @@ pub use self::__parse__Expr::ExprParser;
 #[rustfmt::skip]
 mod __intern_token {
     #![allow(unused_imports)]
-    use crate::parser::ast::Expr;
+    use crate::parser::ast::{Expr, VarId};
     use rust_decimal::Decimal;
     use std::str::FromStr;
+    use uuid::Uuid;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
     #[allow(unused_imports)]
@@ -2329,7 +2332,7 @@ fn __action30<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, String, usize),
+    (_, v, _): (usize, VarId, usize),
 ) -> Expr
 {
     Expr::Var(v)
@@ -2382,9 +2385,9 @@ fn __action34<
     (_, _, _): (usize, &'input str, usize),
     (_, u, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-) -> String
+) -> VarId
 {
-    u.to_string()
+    VarId::Uuid(Uuid::from_str(u).unwrap())
 }
 
 #[allow(unused_variables)]
