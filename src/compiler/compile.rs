@@ -112,7 +112,52 @@ impl Compiler {
                 out.push(OpCode::Pow);
             }
 
-            _ => todo!("{:?}", expr),
+            Expr::FloorDiv(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::FloorDiv);
+            }
+
+            Expr::Mod(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Mod);
+            }
+
+            Expr::Pos(a) => {
+                Self::emit(a, out);
+                out.push(OpCode::Pos);
+            }
+
+            Expr::Ne(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Ne);
+            }
+
+            Expr::Lt(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Lt);
+            }
+
+            Expr::Le(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Le);
+            }
+
+            Expr::Gt(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Gt);
+            }
+
+            Expr::Ge(a, b) => {
+                Self::emit(a, out);
+                Self::emit(b, out);
+                out.push(OpCode::Ge);
+            }
         }
     }
 }

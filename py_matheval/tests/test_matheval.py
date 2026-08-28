@@ -229,3 +229,43 @@ class TestNamedVars:
     def test_spec_acceptance(self):
         result = CompiledExpression("x * 2 + value").evaluate({"x": 5, "value": "10"})
         assert result == Decimal("20")
+
+
+class TestMissingOperators:
+    def test_floor_div(self):
+        assert evaluate("7 // 2") == Decimal("3")
+
+    def test_floor_div_negative(self):
+        assert evaluate("-7 // 2") == Decimal("-4")
+
+    def test_floor_div_fractional(self):
+        assert evaluate("7.5 // 2") == Decimal("3")
+
+    def test_mod(self):
+        assert evaluate("7 % 3") == Decimal("1")
+
+    def test_unary_plus(self):
+        assert evaluate("+5") == Decimal("5")
+
+    def test_ne(self):
+        assert evaluate("1 != 2") == Decimal("1")
+        assert evaluate("2 != 2") == Decimal("0")
+
+    def test_lt(self):
+        assert evaluate("1 < 2") == Decimal("1")
+        assert evaluate("2 < 1") == Decimal("0")
+
+    def test_le(self):
+        assert evaluate("2 <= 2") == Decimal("1")
+        assert evaluate("3 <= 2") == Decimal("0")
+
+    def test_gt(self):
+        assert evaluate("3 > 2") == Decimal("1")
+        assert evaluate("2 > 3") == Decimal("0")
+
+    def test_ge(self):
+        assert evaluate("2 >= 2") == Decimal("1")
+        assert evaluate("1 >= 2") == Decimal("0")
+
+    def test_comparison_chain_in_ternary(self):
+        assert evaluate("1 <= 1 ? 10 : 20") == Decimal("10")
