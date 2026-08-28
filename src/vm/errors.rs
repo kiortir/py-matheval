@@ -11,6 +11,7 @@ pub enum VmError {
     FunctionNotFound(String),
     InvalidDecimalConversion(String),
     Overflow(String),
+    OutOfGas { limit: u64, cost: u64, remaining: u64 },
 }
 
 impl fmt::Display for VmError {
@@ -26,6 +27,11 @@ impl fmt::Display for VmError {
             VmError::FunctionNotFound(name) => write!(f, "Function not found: {}", name),
             VmError::InvalidDecimalConversion(msg) => write!(f, "Invalid Decimal conversion: {}", msg),
             VmError::Overflow(msg) => write!(f, "Overflow: {}", msg),
+            VmError::OutOfGas { limit, cost, remaining } => write!(
+                f,
+                "Out of gas: instruction cost {} exceeds remaining {} (limit {})",
+                cost, remaining, limit
+            ),
         }
     }
 }
