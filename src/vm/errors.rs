@@ -12,6 +12,7 @@ pub enum VmError {
     VariableNotFound(String),
     FunctionNotFound(String),
     InvalidDecimalConversion(String),
+    Overflow(String),
 }
 
 #[derive(Debug)]
@@ -21,7 +22,7 @@ pub struct RuntimeError {
     pub stack_trace: Option<String>,
 }
 
-impl fmt::Display for VmError {
+    impl fmt::Display for VmError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             VmError::CompileError(msg) => write!(f, "Compilation error: {}", msg),
@@ -34,6 +35,7 @@ impl fmt::Display for VmError {
             VmError::VariableNotFound(name) => write!(f, "Variable not found: {}", name),
             VmError::FunctionNotFound(name) => write!(f, "Function not found: {}", name),
             VmError::InvalidDecimalConversion(msg) => write!(f, "Invalid Decimal conversion: {}", msg),
+            VmError::Overflow(msg) => write!(f, "Overflow: {}", msg),
         }
     }
 }

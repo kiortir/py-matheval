@@ -1,9 +1,14 @@
 use rust_decimal::{Decimal, MathematicalOps};
 
 use super::context::Context;
+use super::errors::VmError;
 use crate::compiler::bytecode::OpCode;
 
-pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
+fn checked_op(v: Option<Decimal>, op: &str) -> Result<Decimal, VmError> {
+    v.ok_or_else(|| VmError::Overflow(format!("{} overflow: result out of Decimal range", op)))
+}
+
+pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, VmError> {
     let mut stack: Vec<Decimal> = Vec::new();
     let mut ip = 0;
 
@@ -15,56 +20,61 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             }
 
             OpCode::Add => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
-                stack.push(a + b);
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
+                stack.push(checked_op(a.checked_add(b), "Addition")?);
                 ip += 1;
             }
 
             OpCode::Sub => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
-                stack.push(a - b);
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
+                stack.push(checked_op(a.checked_sub(b), "Subtraction")?);
                 ip += 1;
             }
 
             OpCode::Mul => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
-                stack.push(a * b);
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
+                stack.push(checked_op(a.checked_mul(b), "Multiplication")?);
                 ip += 1;
             }
 
             OpCode::Pow => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
-                stack.push(a.powd(b));
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
+                stack.push(a.checked_powd(b).ok_or_else(|| {
+                    VmError::Overflow(format!(
+                        "Pow overflow: {}^{} exceeds Decimal range (max ~7.9e28)",
+                        a, b
+                    ))
+                })?);
                 ip += 1;
             }
 
             OpCode::Div => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 if b == Decimal::ZERO {
-                    return Err("Division by zero".to_string());
+                    return Err(VmError::DivisionByZero);
                 }
-                stack.push(a / b);
+                stack.push(checked_op(a.checked_div(b), "Division")?);
                 ip += 1;
             }
 
             OpCode::FloorDiv => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 if b == Decimal::ZERO {
-                    return Err("Division by zero".to_string());
+                    return Err(VmError::DivisionByZero);
                 }
-                let div_result = a / b;
-                stack.push(div_result.floor());
+                let q = checked_op(a.checked_div(b), "Division")?;
+                stack.push(q.floor());
                 ip += 1;
             }
 
             OpCode::Neg => {
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 stack.push(-a);
                 ip += 1;
             }
@@ -73,7 +83,7 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
                 let value = ctx
                     .vars
                     .get(name)
-                    .ok_or_else(|| format!("Variable not found: {}", name))?;
+                    .ok_or_else(|| VmError::VariableNotFound(name.to_string()))?;
                 stack.push(*value);
                 ip += 1;
             }
@@ -81,22 +91,22 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             OpCode::Call(name, argc) => {
                 let mut args = Vec::new();
                 for _ in 0..*argc {
-                    args.push(stack.pop().ok_or("Stack underflow")?);
+                    args.push(stack.pop().ok_or(VmError::StackUnderflow)?);
                 }
                 args.reverse();
 
                 let func = ctx
                     .functions
                     .get(name)
-                    .ok_or_else(|| format!("Function not found: {}", name))?;
-                let result = func(args).map_err(|e| e.to_string())?;
+                    .ok_or_else(|| VmError::FunctionNotFound(name.clone()))?;
+                let result = func(args)?;
                 stack.push(result);
                 ip += 1;
             }
 
             OpCode::And => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a != Decimal::ZERO && b != Decimal::ZERO {
                     Decimal::ONE
                 } else {
@@ -107,8 +117,8 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             }
 
             OpCode::Or => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a != Decimal::ZERO || b != Decimal::ZERO {
                     Decimal::ONE
                 } else {
@@ -119,7 +129,7 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             }
 
             OpCode::Not => {
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a == Decimal::ZERO {
                     Decimal::ONE
                 } else {
@@ -130,8 +140,8 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             }
 
             OpCode::Eq => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a == b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
@@ -142,7 +152,7 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
             }
 
             OpCode::JumpIfFalse(addr) => {
-                let cond = stack.pop().ok_or("Stack underflow")?;
+                let cond = stack.pop().ok_or(VmError::StackUnderflow)?;
                 if cond == Decimal::ZERO {
                     ip = *addr;
                 } else {
@@ -150,47 +160,50 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
                 }
             }
             OpCode::Mod => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
-                stack.push(a % b);
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
+                if b == Decimal::ZERO {
+                    return Err(VmError::DivisionByZero);
+                }
+                stack.push(checked_op(a.checked_rem(b), "Modulo")?);
                 ip += 1;
             }
             OpCode::Pos => {
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 stack.push(a);
                 ip += 1;
             }
             OpCode::Ne => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a != b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
             }
             OpCode::Lt => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a < b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
             }
             OpCode::Le => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a <= b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
             }
             OpCode::Gt => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a > b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
             }
             OpCode::Ge => {
-                let b = stack.pop().ok_or("Stack underflow")?;
-                let a = stack.pop().ok_or("Stack underflow")?;
+                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a >= b { Decimal::ONE } else { Decimal::ZERO };
                 stack.push(result);
                 ip += 1;
@@ -199,7 +212,10 @@ pub fn run(bytecode: &[OpCode], ctx: &Context) -> Result<Decimal, String> {
     }
 
     if stack.len() != 1 {
-        return Err(format!("Invalid stack size at end: {}", stack.len()));
+        return Err(VmError::RuntimeError(format!(
+            "Invalid stack size at end: {}",
+            stack.len()
+        )));
     }
 
     Ok(stack.pop().unwrap())

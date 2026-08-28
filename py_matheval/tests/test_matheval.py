@@ -123,3 +123,31 @@ class TestBytecodeJson:
         expr = CompiledExpression("1 + {550e8400-e29b-41d4-a716-446655440000} * 2")
         restored = CompiledExpression.from_bytecode_json(expr.to_bytecode_json())
         assert restored.evaluate({TEST_UUID: Decimal("2")}) == Decimal("5")
+
+
+class TestOverflow:
+    def test_pow_overflow(self):
+        with pytest.raises(OverflowError):
+            evaluate("2 ^ 1000")
+
+    def test_pow_huge(self):
+        with pytest.raises(OverflowError):
+            evaluate("10 ^ 100000")
+
+    def test_mul_overflow(self):
+        with pytest.raises(OverflowError):
+            evaluate("10000000000000000000000000000 * 10")
+
+
+class TestDivisionByZero:
+    def test_div(self):
+        with pytest.raises(ZeroDivisionError):
+            evaluate("1 / 0")
+
+    def test_floor_div(self):
+        with pytest.raises(ZeroDivisionError):
+            evaluate("7 // 0")
+
+    def test_mod(self):
+        with pytest.raises(ZeroDivisionError):
+            evaluate("7 % 0")

@@ -1,4 +1,4 @@
 pub mod vm;
 pub mod context;
-mod functions;
-mod errors;
+pub mod functions;
+pub mod errors;

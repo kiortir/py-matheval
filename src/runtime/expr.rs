@@ -1,6 +1,7 @@
 use crate::compiler::{bytecode::OpCode, compile::Compiler};
 use crate::vm::context::Context;
 use crate::vm::vm::run;
+use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
 use pyo3::{Bound, PyResult, pyclass, pymethods};
@@ -68,8 +69,11 @@ impl CompiledExpression {
             }
         }
 
-        let result = run(&self.bytecode, &mut ctx)
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
+        let result = run(&self.bytecode, &ctx).map_err(|e| match e {
+            VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
+            VmError::DivisionByZero => pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero"),
+            other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
+        })?;
 
         Ok(result)
     }

@@ -3,11 +3,44 @@ use rust_decimal::{Decimal, MathematicalOps, prelude::ToPrimitive};
 use crate::vm::errors::VmError;
 
 pub fn add(args: Vec<Decimal>) -> Result<Decimal, VmError> {
-    Ok(args.iter().sum())
+    checked_fold(args)
 }
 
 pub fn multiply(args: Vec<Decimal>) -> Result<Decimal, VmError> {
-    Ok(args.iter().product())
+    let mut acc = Decimal::ONE;
+    for a in args {
+        acc = acc
+            .checked_mul(a)
+            .ok_or_else(|| VmError::Overflow("Multiplication overflow: result out of Decimal range".to_string()))?;
+    }
+    Ok(acc)
+}
+
+fn checked_fold(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+    let mut acc = Decimal::ZERO;
+    for a in args {
+        acc = acc
+            .checked_add(a)
+            .ok_or_else(|| VmError::Overflow("Addition overflow: result out of Decimal range".to_string()))?;
+    }
+    Ok(acc)
+}
+
+pub fn sum(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+    Ok(checked_fold(args)?)
+}
+
+pub fn average(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+    if args.is_empty() {
+        return Err(VmError::InvalidArgumentCount {
+            expected: 1,
+            got: 0,
+        });
+    }
+    let len = args.len();
+    let sum = checked_fold(args)?;
+    sum.checked_div(Decimal::from(len))
+        .ok_or_else(|| VmError::Overflow("Division overflow: result out of Decimal range".to_string()))
 }
 
 pub fn max(args: Vec<Decimal>) -> Result<Decimal, VmError> {
@@ -98,22 +131,4 @@ pub fn ceil(args: Vec<Decimal>) -> Result<Decimal, VmError> {
         });
     }
     Ok(args[0].ceil())
-}
-
-pub fn sum(args: Vec<Decimal>) -> Result<Decimal, VmError> {
-    if args.is_empty() {
-        return Ok(Decimal::ZERO); // Сумма пустого списка = 0
-    }
-    Ok(args.iter().sum())
-}
-
-pub fn average(args: Vec<Decimal>) -> Result<Decimal, VmError> {
-    if args.is_empty() {
-        return Err(VmError::InvalidArgumentCount {
-            expected: 1,
-            got: 0,
-        });
-    }
-    let sum: Decimal = args.iter().sum();
-    Ok(sum / Decimal::from(args.len()))
 }
