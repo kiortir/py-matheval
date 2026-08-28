@@ -1,4 +1,4 @@
-use crate::parser::ast::Expr;
+use crate::parser::ast::{Expr, VarId};
 use rust_decimal::Decimal;
 use std::str::FromStr;
 use uuid::Uuid;
@@ -72,9 +72,9 @@ Number: Decimal = {
     <s:r"-?\d+(\.\d+)?([eE][+-]?\d+)?" > => Decimal::from_str(s).unwrap()
 };
 
-Var: Uuid = {
+Var: VarId = {
     "{" <u:r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"> "}" =>
-        Uuid::from_str(u).unwrap()
+        VarId::Uuid(Uuid::from_str(u).unwrap())
 };
 
 FuncCall: Expr = {

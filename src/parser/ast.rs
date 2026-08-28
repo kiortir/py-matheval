@@ -1,10 +1,26 @@
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Serialize, Deserialize)]
+pub enum VarId {
+    Uuid(Uuid),
+    Name(String),
+}
+
+impl std::fmt::Display for VarId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            VarId::Uuid(u) => write!(f, "{{{}}}", u),
+            VarId::Name(n) => write!(f, "{}", n),
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Expr {
     Number(Decimal),
-    Var(Uuid),
+    Var(VarId),
     Call(String, Vec<Expr>),
     Add(Box<Expr>, Box<Expr>),
     Sub(Box<Expr>, Box<Expr>),

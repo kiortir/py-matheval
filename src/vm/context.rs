@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use rust_decimal::Decimal;
-use uuid::Uuid;
+use crate::parser::ast::VarId;
 
 use crate::vm::errors::VmError;
 
 use super::functions;
 
 pub struct Context {
-    pub vars: HashMap<Uuid, Decimal>,
+    pub vars: HashMap<VarId, Decimal>,
     pub functions: HashMap<String, fn(Vec<Decimal>) -> Result<Decimal, VmError>>,
 }
 

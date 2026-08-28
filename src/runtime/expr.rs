@@ -1,6 +1,7 @@
 use crate::compiler::{bytecode::OpCode, compile::Compiler};
 use crate::vm::context::Context;
 use crate::vm::vm::run;
+use crate::parser::ast::VarId;
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
 use pyo3::{Bound, PyResult, pyclass, pymethods};
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
@@ -63,7 +64,7 @@ impl CompiledExpression {
                         )));
                     }
                 };
-                ctx.vars.insert(key_uuid, value_dec);
+                ctx.vars.insert(VarId::Uuid(key_uuid), value_dec);
             }
         }
 

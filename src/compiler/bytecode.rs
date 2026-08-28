@@ -1,11 +1,11 @@
 use serde::{Serialize, Deserialize};
 use rust_decimal::Decimal;
-use uuid::Uuid;
+use crate::parser::ast::VarId;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum OpCode {
     PushConst(Decimal),
-    LoadVar(Uuid),
+    LoadVar(VarId),
 
     Add,
     Sub,
