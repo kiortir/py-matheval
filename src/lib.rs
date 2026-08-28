@@ -1,11 +1,12 @@
 use crate::runtime::expr::CompiledExpression;
 use pyo3::prelude::*;
-use pyo3_stub_gen::define_stub_info_gatherer;
+use pyo3_stub_gen::{create_exception, define_stub_info_gatherer};
 
 mod compiler;
 mod parser;
 mod runtime;
 mod vm;
+create_exception!(py_matheval._lib, GasExhaustedError, pyo3::exceptions::PyRuntimeError);
 // mod stubs;
 
 // #[gen_stub_pyfunction]
@@ -18,6 +19,7 @@ mod vm;
 fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // m.add_function(wrap_pyfunction!(sum_as_string, m)?)?;
     m.add_class::<CompiledExpression>()?;
+    m.add("GasExhaustedError", m.py().get_type::<GasExhaustedError>())?;
     Ok(())
 }
 

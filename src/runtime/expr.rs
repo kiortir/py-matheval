@@ -83,8 +83,18 @@ impl CompiledExpression {
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
-    #[pyo3(signature = (vars=None))]
-    fn evaluate(&self, vars: Option<Bound<'_, PyDict>>) -> PyResult<Decimal> {
+    #[pyo3(signature = (vars=None, gas=None))]
+    fn evaluate(&self, vars: Option<Bound<'_, PyDict>>, gas: Option<i64>) -> PyResult<Decimal> {
+        let gas_limit = match gas {
+            None => None,
+            Some(g) if g >= 0 => Some(g as u64),
+            Some(_) => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "gas must be non-negative",
+                ))
+            }
+        };
+
         let mut ctx = Context::new();
 
         if let Some(dict) = vars {
@@ -96,9 +106,10 @@ impl CompiledExpression {
             }
         }
 
-        let result = run(&self.bytecode, &ctx, None).map_err(|e| match e {
+        let result = run(&self.bytecode, &ctx, gas_limit).map_err(|e| match e {
             VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
             VmError::DivisionByZero => pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero"),
+            VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
             other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
         })?;
 

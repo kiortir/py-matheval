@@ -3,7 +3,7 @@ from uuid import UUID
 
 import pytest
 
-from py_matheval import CompiledExpression
+from py_matheval import CompiledExpression, GasExhaustedError
 
 TEST_UUID = UUID("550e8400-e29b-41d4-a716-446655440000")
 
@@ -288,3 +288,56 @@ class TestMissingOperators:
 
     def test_comparison_chain_in_ternary(self):
         assert evaluate("1 <= 1 ? 10 : 20") == Decimal("10")
+
+
+class TestGas:
+    def test_exact_boundary_ok(self):
+        assert CompiledExpression("1+2*3").evaluate(gas=9) == Decimal("7")
+
+    def test_exact_boundary_exhausted(self):
+        expr = CompiledExpression("1+2*3")
+        with pytest.raises(GasExhaustedError, match="Out of gas"):
+            expr.evaluate(gas=8)
+
+    def test_pow_gas_ok_but_arithmetic_overflows(self):
+        expr = CompiledExpression("2^1000")
+        with pytest.raises(OverflowError, match="Pow overflow"):
+            expr.evaluate(gas=1003)
+
+    def test_pow_gas_exhausted_before_execution(self):
+        expr = CompiledExpression("2^1000")
+        with pytest.raises(GasExhaustedError):
+            expr.evaluate(gas=1002)
+
+    def test_cheap_pow_no_overflow(self):
+        assert CompiledExpression("1^1000000").evaluate(gas=1000003) == Decimal("1")
+
+    def test_cheap_pow_exhausted(self):
+        with pytest.raises(GasExhaustedError):
+            CompiledExpression("1^1000000").evaluate(gas=1000002)
+
+    def test_zero_gas(self):
+        with pytest.raises(GasExhaustedError):
+            CompiledExpression("1").evaluate(gas=0)
+
+    def test_negative_gas(self):
+        with pytest.raises(ValueError, match="gas must be non-negative"):
+            CompiledExpression("1").evaluate(gas=-1)
+
+    def test_none_gas_unmetered(self):
+        assert CompiledExpression("1^1000000").evaluate() == Decimal("1")
+
+    def test_function_call_cost(self):
+        assert CompiledExpression("max(1,2)").evaluate(gas=5) == Decimal("2")
+
+    def test_function_call_exhausted(self):
+        with pytest.raises(GasExhaustedError):
+            CompiledExpression("max(1,2)").evaluate(gas=4)
+
+    def test_is_runtime_error_subclass(self):
+        assert issubclass(GasExhaustedError, RuntimeError)
+
+    def test_catchable_as_runtime_error(self):
+        expr = CompiledExpression("1")
+        with pytest.raises(RuntimeError, match="Out of gas"):
+            expr.evaluate(gas=0)
