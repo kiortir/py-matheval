@@ -1,0 +1,125 @@
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+
+from py_matheval import CompiledExpression
+
+TEST_UUID = UUID("550e8400-e29b-41d4-a716-446655440000")
+
+
+def evaluate(expr: str, vars=None) -> Decimal:
+    return CompiledExpression(expr).evaluate(vars)
+
+
+class TestLiterals:
+    def test_int(self):
+        assert evaluate("42") == Decimal("42")
+
+    def test_float(self):
+        assert evaluate("3.5") == Decimal("3.5")
+
+
+class TestArithmetic:
+    def test_add(self):
+        assert evaluate("2 + 3") == Decimal("5")
+
+    def test_sub(self):
+        assert evaluate("2 - 3") == Decimal("-1")
+
+    def test_mul(self):
+        assert evaluate("2 * 3") == Decimal("6")
+
+    def test_div_exact(self):
+        assert evaluate("6 / 3") == Decimal("2")
+
+    def test_decimal_precision(self):
+        assert evaluate("0.1 + 0.2") == Decimal("0.3")
+
+    def test_pow_int(self):
+        assert evaluate("2 ^ 10") == Decimal("1024")
+
+    def test_pow_frac(self):
+        assert evaluate("2 ^ 0.5") == Decimal("1.4142135623730950488016887244")
+
+    def test_unary_minus(self):
+        assert evaluate("-5 + 10") == Decimal("5")
+
+    def test_precedence(self):
+        assert evaluate("2 + 3 * 4") == Decimal("14")
+
+    def test_pow_right_assoc(self):
+        assert evaluate("2 ^ 3 ^ 2") == Decimal("512")
+
+
+class TestLogic:
+    def test_and(self):
+        assert evaluate("1 and 0") == Decimal("0")
+        assert evaluate("1 and 2") == Decimal("1")
+
+    def test_or(self):
+        assert evaluate("0 or 3") == Decimal("1")
+        assert evaluate("0 or 0") == Decimal("0")
+
+    def test_not(self):
+        assert evaluate("not 0") == Decimal("1")
+        assert evaluate("not 5") == Decimal("0")
+
+    def test_eq(self):
+        assert evaluate("2 == 2") == Decimal("1")
+        assert evaluate("2 == 3") == Decimal("0")
+
+    def test_ternary(self):
+        assert evaluate("1 == 1 ? 10 : 20") == Decimal("10")
+        assert evaluate("1 == 2 ? 10 : 20") == Decimal("20")
+
+
+class TestFunctions:
+    def test_min_max(self):
+        assert evaluate("min(3, 1, 2)") == Decimal("1")
+        assert evaluate("max(3, 1, 2)") == Decimal("3")
+
+    def test_sqrt(self):
+        assert evaluate("sqrt(16)") == Decimal("4")
+
+    def test_abs_floor_ceil(self):
+        assert evaluate("abs(-5)") == Decimal("5")
+        assert evaluate("floor(2.7)") == Decimal("2")
+        assert evaluate("ceil(2.1)") == Decimal("3")
+
+    def test_sum_average(self):
+        assert evaluate("sum(1, 2, 3)") == Decimal("6")
+        assert evaluate("average(2, 4)") == Decimal("3")
+
+    def test_add_mul_functions(self):
+        assert evaluate("add(1, 2)") == Decimal("3")
+        assert evaluate("mul(2, 3)") == Decimal("6")
+
+    def test_round(self):
+        assert evaluate("round(2.567, 2)") == Decimal("2.57")
+
+    def test_unknown_function(self):
+        with pytest.raises(RuntimeError, match="Function not found"):
+            evaluate("foo(1)")
+
+
+class TestUuidVars:
+    def test_uuid_var(self):
+        expr = "{550e8400-e29b-41d4-a716-446655440000} * 2"
+        assert evaluate(expr, {TEST_UUID: Decimal("21")}) == Decimal("42")
+
+    def test_uuid_var_str_key(self):
+        expr = "{550e8400-e29b-41d4-a716-446655440000} + 1"
+        vars = {"550e8400-e29b-41d4-a716-446655440000": Decimal("1")}
+        assert evaluate(expr, vars) == Decimal("2")
+
+    def test_missing_var(self):
+        with pytest.raises(RuntimeError, match="Variable not found"):
+            evaluate("{550e8400-e29b-41d4-a716-446655440000}")
+
+
+class TestBytecodeJson:
+    def test_roundtrip(self):
+        expr = CompiledExpression("1 + {550e8400-e29b-41d4-a716-446655440000} * 2")
+        restored = CompiledExpression.from_bytecode_json(expr.to_bytecode_json())
+        assert restored.evaluate({TEST_UUID: Decimal("2")}) == Decimal("5")

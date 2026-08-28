@@ -20,3 +20,6 @@ python-source = "."              # Папка с Python кодом (корень
 module-name = "py_matheval._lib"
 manylinux = "manylinux2014"
 # pre-build-command = "cargo run --bin stub_gen"
+
+[tool.pytest.ini_options]
+testpaths = ["py_matheval/tests"]
