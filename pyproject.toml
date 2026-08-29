@@ -4,15 +4,21 @@ build-backend = "maturin"
 
 [project]
 name = "py_matheval"
+description = "Math expression evaluator with exact Decimal arithmetic, gas metering and nesting-depth limits — powered by Rust"
+readme = "README.md"
 requires-python = ">=3.8"
 license = "MIT"
+authors = [{ name = "kiortir", email = "kiortir@yandex.ru" }]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/kiortir/py-matheval"
+Repository = "https://github.com/kiortir/py-matheval"
 
 [tool.maturin]
 python-source = "."              # Папка с Python кодом (корень)

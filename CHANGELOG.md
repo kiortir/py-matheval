@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `CompiledExpression` class: compiles a math expression to bytecode and
+  evaluates it with a stack VM.
+- Module-level shortcut `evaluate(expression, vars=None, gas=None,
+  max_depth=None)`.
+- Exact `decimal.Decimal` arithmetic with overflow protection.
+- Gas metering: per-operation costs, `GasExhaustedError` (subclass of
+  `RuntimeError`) when the budget is spent.
+- Nesting-depth limit: `max_depth` constructor argument (default 15,
+  hard cap 1024). Note: passing `max_depth=None` selects the default.
+- Named variables (`a`, `price_2`) and UUID-keyed variables
+  (`{550e8400-e29b-41d4-a716-446655440000}`).
+- Built-in functions: `min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`,
+  `average`, `add`, `mul`, `round`.
+- Operators: `+ - * / // % ^`, unary `- +`, comparisons
+  `== != < <= > >=`, logic `not and or`, ternary `? :`.
+- `variables()` returning the sorted list of variable names.
+- Eval-style `repr()` and equality by bytecode (`__eq__`).
+- Pickle support (bytecode + source round-trip).
+- Bytecode JSON serialization: `to_bytecode_json()` /
+  `from_bytecode_json()`.
