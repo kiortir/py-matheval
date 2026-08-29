@@ -80,7 +80,7 @@ Repository = "https://github.com/kiortir/py-matheval"
 
 ## 6. Верификация
 
-1. `PATH=$HOME/.cargo/bin:$PATH .venv/bin/maturin build --uv -i .venv/bin/python` (или зарекомендовавшийся develop-путь; wheel-сборка) → распаковать METADATA и проверить: `Description` из README, `Description-Content-Type: text/markdown`, `Project-URL: Homepage` и `Project-URL: Repository`, `Author-email: kiortir <kiortir@yandex.ru>`, `License-Expression: MIT` остаётся, классификатора License НЕТ, `Requires-Dist` пуст.
+1. `PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH .venv/bin/maturin build` (uv ищется в ~/.local/bin; точный флаговый набор уточняется в плане по поведению локального maturin 1.13.1) → распаковать METADATA из wheel в target/wheels и проверить: `Description` из README, `Description-Content-Type: text/markdown`, `Project-URL: Homepage` и `Project-URL: Repository`, `Author-email: kiortir <kiortir@yandex.ru>`, `License-Expression: MIT` остаётся, классификатора License НЕТ, `Requires-Dist` пуст.
 2. Quickstart-сниппеты из README прогнать через `.venv/bin/python` — все обязаны исполниться без ошибок.
 3. Sanity: `PATH=$HOME/.cargo/bin:$PATH cargo test` → 18 passed; `.venv/bin/pytest` → 114 passed (документация не ломает код).
 
