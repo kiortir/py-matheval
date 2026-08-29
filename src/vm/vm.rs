@@ -102,7 +102,7 @@ pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decim
 
                 let func = ctx
                     .functions
-                    .get(name)
+                    .get(name.as_str())
                     .ok_or_else(|| VmError::FunctionNotFound(name.clone()))?;
                 let result = func(args)?;
                 stack.push(result);

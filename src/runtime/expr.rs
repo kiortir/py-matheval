@@ -29,7 +29,10 @@ fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
     ))
 }
 
-fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decimal> {
+fn value_to_decimal(
+    value: &Bound<'_, pyo3::PyAny>,
+    key_desc: impl Fn() -> String,
+) -> PyResult<Decimal> {
     if let Ok(d) = value.extract::<Decimal>() {
         return Ok(d);
     }
@@ -40,7 +43,7 @@ fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decim
         return Decimal::from_f64(f).ok_or_else(|| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "Invalid float value for key '{}': not finite",
-                key
+                key_desc()
             ))
         });
     }
@@ -48,14 +51,26 @@ fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decim
         return Decimal::from_str(&s).map_err(|e| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "Invalid numeric string for key '{}': {}",
-                key, e
+                key_desc(),
+                e
             ))
         });
     }
     Err(pyo3::exceptions::PyTypeError::new_err(format!(
         "Unsupported value type for key '{}': expected Decimal, int, float or str",
-        key
+        key_desc()
     )))
+}
+
+fn map_vm_error(e: VmError) -> pyo3::PyErr {
+    match e {
+        VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
+        VmError::DivisionByZero => {
+            pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero")
+        }
+        VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
+        other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
+    }
 }
 
 /// A compiled math expression evaluated with exact `Decimal` arithmetic.
@@ -252,22 +267,14 @@ impl CompiledExpression {
         if let Some(dict) = vars {
             for (key, value) in dict.iter() {
                 let varid = key_to_varid(&key)?;
-                let key_desc = varid.to_string();
-                let value_dec = value_to_decimal(&value, &key_desc)?;
+                let value_dec = value_to_decimal(&value, || varid.to_string())?;
                 ctx.vars.insert(varid, value_dec);
             }
         }
 
         let result = py
             .detach(|| run(&self.bytecode, &ctx, gas_limit))
-            .map_err(|e| match e {
-                VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
-                VmError::DivisionByZero => {
-                    pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero")
-                }
-                VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
-                other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
-            })?;
+            .map_err(map_vm_error)?;
 
         Ok(result)
     }

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use rust_decimal::Decimal;
 use crate::parser::ast::VarId;
@@ -7,35 +8,40 @@ use crate::vm::errors::VmError;
 
 use super::functions;
 
+type BuiltinFn = fn(Vec<Decimal>) -> Result<Decimal, VmError>;
+
 pub struct Context {
     pub vars: HashMap<VarId, Decimal>,
-    pub functions: HashMap<String, fn(Vec<Decimal>) -> Result<Decimal, VmError>>,
+    pub functions: &'static HashMap<&'static str, BuiltinFn>,
+}
+
+static DEFAULT_FUNCTIONS: OnceLock<HashMap<&'static str, BuiltinFn>> = OnceLock::new();
+
+fn default_functions() -> &'static HashMap<&'static str, BuiltinFn> {
+    DEFAULT_FUNCTIONS.get_or_init(|| {
+        let mut functions: HashMap<&'static str, BuiltinFn> = HashMap::new();
+
+        functions.insert("add", functions::add);
+        functions.insert("mul", functions::multiply);
+        functions.insert("max", functions::max);
+        functions.insert("round", functions::round);
+        functions.insert("sqrt", functions::sqrt);
+        functions.insert("min", functions::min);
+        functions.insert("abs", functions::abs);
+        functions.insert("floor", functions::floor);
+        functions.insert("ceil", functions::ceil);
+        functions.insert("sum", functions::sum);
+        functions.insert("average", functions::average);
+
+        functions
+    })
 }
 
 impl Context {
     pub fn new() -> Self {
         Self {
             vars: HashMap::new(),
-            functions: Self::default_functions(),
+            functions: default_functions(),
         }
-    }
-
-    fn default_functions() -> HashMap<String, fn(Vec<Decimal>) -> Result<Decimal, VmError>> {
-        let mut functions: HashMap<String, fn(Vec<Decimal>) -> Result<Decimal, VmError>> =
-            HashMap::new();
-
-        functions.insert("add".to_string(), functions::add);
-        functions.insert("mul".to_string(), functions::multiply);
-        functions.insert("max".to_string(), functions::max);
-        functions.insert("round".to_string(), functions::round);
-        functions.insert("sqrt".to_string(), functions::sqrt);
-        functions.insert("min".to_string(), functions::min);
-        functions.insert("abs".to_string(), functions::abs);
-        functions.insert("floor".to_string(), functions::floor);
-        functions.insert("ceil".to_string(), functions::ceil);
-        functions.insert("sum".to_string(), functions::sum);
-        functions.insert("average".to_string(), functions::average);
-
-        functions
     }
 }
