@@ -57,7 +57,7 @@ fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decim
     )))
 }
 
-#[pyclass]
+#[pyclass(module = "py_matheval._lib")]
 #[gen_stub_pyclass]
 pub struct CompiledExpression {
     pub bytecode: Vec<OpCode>,
