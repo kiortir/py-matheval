@@ -5,7 +5,7 @@ use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
-use pyo3::{Bound, PyAny, PyResult, Python, pyclass, pyfunction, pymethods};
+use pyo3::{Bound, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymethods};
 #[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rust_decimal::prelude::FromPrimitive;
@@ -301,6 +301,68 @@ pub(crate) fn evaluate(
 ) -> PyResult<Decimal> {
     let compiled = CompiledExpression::new(py, expression, max_depth)?;
     compiled.evaluate(py, vars, gas)
+}
+
+/// Evaluate many compiled expressions against a single set of variables.
+///
+/// Builds the variable context once, then runs every expression in one
+/// call, releasing the GIL for the whole batch. Semantics match calling
+/// `.evaluate(vars, gas)` on each expression in order; the first failing
+/// expression raises and discards the whole batch.
+///
+/// Args:
+///     expressions: A list of `CompiledExpression` objects.
+///     vars: Variables shared by all expressions.
+///     gas: Gas limit renewed for each expression.
+///
+/// Raises:
+///     GasExhaustedError: If any expression exceeds `gas`.
+///     RuntimeError: If any expression fails (e.g. unknown variable).
+///     ValueError: If `gas` is negative.
+///
+/// Example:
+///     >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
+///     >>> py_matheval.evaluate_batch(exprs, {"a": 2})
+///     [Decimal('3'), Decimal('4')]
+#[pyfunction]
+#[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
+#[pyo3(signature = (expressions, vars = None, gas = None))]
+pub(crate) fn evaluate_batch(
+    py: Python<'_>,
+    expressions: Vec<PyRef<CompiledExpression>>,
+    vars: Option<Bound<'_, PyDict>>,
+    gas: Option<i64>,
+) -> PyResult<Vec<Decimal>> {
+    let gas_limit = match gas {
+        None => None,
+        Some(g) if g >= 0 => Some(g as u64),
+        Some(_) => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "gas must be non-negative",
+            ))
+        }
+    };
+
+    let mut ctx = Context::new();
+
+    if let Some(dict) = vars {
+        for (key, value) in dict.iter() {
+            let varid = key_to_varid(&key)?;
+            let value_dec = value_to_decimal(&value, || varid.to_string())?;
+            ctx.vars.insert(varid, value_dec);
+        }
+    }
+
+    let bytecodes: Vec<&Vec<OpCode>> = expressions.iter().map(|e| &e.bytecode).collect();
+
+    py.detach(|| {
+        let mut results = Vec::with_capacity(bytecodes.len());
+        for bytecode in &bytecodes {
+            results.push(run(bytecode, &ctx, gas_limit)?);
+        }
+        Ok::<_, VmError>(results)
+    })
+    .map_err(map_vm_error)
 }
 
 #[cfg(test)]

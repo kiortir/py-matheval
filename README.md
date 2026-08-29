@@ -83,6 +83,7 @@ expr.to_bytecode_json()                   # JSON array of bytecode ops
 
 ```python
 evaluate(expression, vars=None, gas=None, max_depth=None) -> Decimal
+evaluate_batch(expressions, vars=None, gas=None) -> list[Decimal]
 
 class CompiledExpression:
     CompiledExpression(expression, max_depth=None)
@@ -94,6 +95,10 @@ class CompiledExpression:
 
 exception GasExhaustedError(RuntimeError)
 ```
+
+`evaluate_batch()` builds the variable context once and evaluates many
+`CompiledExpression` objects in a single call with the GIL released —
+the fast path for bulk workloads. Gas is renewed for each expression.
 
 ### Operators
 

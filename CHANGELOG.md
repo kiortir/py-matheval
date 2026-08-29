@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `evaluate_batch(expressions, vars=None, gas=None)`: evaluate many
+  `CompiledExpression` objects in one call with the variable context
+  built once and the GIL released for the whole batch.
+
+### Changed
+
+- Built-in function table is now built once (static) instead of per
+  `evaluate()` call; variable-key descriptions allocate only on error.
+
 ## [0.2.3] - 2026-08-29
 
 ### Changed

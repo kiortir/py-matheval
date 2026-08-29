@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 
-from py_matheval import CompiledExpression, GasExhaustedError, evaluate
+from py_matheval import CompiledExpression, GasExhaustedError, evaluate, evaluate_batch
 
 TEST_UUID = UUID("550e8400-e29b-41d4-a716-446655440000")
 TEST_UUID_KEY = "{550e8400-e29b-41d4-a716-446655440000}"
@@ -140,6 +140,49 @@ class TestThreading:
             offset = idx // 50 * 50
             i = idx % 50
             assert r == Decimal(i + offset * 2)
+
+
+class TestBatchEvaluate:
+    def test_basic(self):
+        exprs = [
+            CompiledExpression("a + b"),
+            CompiledExpression("a * b"),
+            CompiledExpression("min(a, b)"),
+        ]
+        assert evaluate_batch(exprs, {"a": 3, "b": 5}) == [
+            Decimal("8"),
+            Decimal("15"),
+            Decimal("3"),
+        ]
+
+    def test_empty(self):
+        assert evaluate_batch([]) == []
+
+    def test_constants_with_gas(self):
+        exprs = [CompiledExpression("1 + 1"), CompiledExpression("2 ^ 3")]
+        assert evaluate_batch(exprs, gas=100) == [Decimal("2"), Decimal("8")]
+
+    def test_gas_exhausted(self):
+        exprs = [CompiledExpression("2 ^ 10")]
+        with pytest.raises(GasExhaustedError):
+            evaluate_batch(exprs, gas=1)
+
+    def test_unknown_var(self):
+        exprs = [CompiledExpression("1 + 1"), CompiledExpression("x")]
+        with pytest.raises(RuntimeError, match="Variable not found"):
+            evaluate_batch(exprs)
+
+    def test_negative_gas(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            evaluate_batch([], gas=-1)
+
+    def test_duplicate_objects(self):
+        expr = CompiledExpression("a ^ 2")
+        assert evaluate_batch([expr, expr, expr], {"a": 9}) == [
+            Decimal("81"),
+            Decimal("81"),
+            Decimal("81"),
+        ]
 
 
 class TestStub:

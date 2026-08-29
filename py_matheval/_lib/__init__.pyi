@@ -8,6 +8,7 @@ __all__ = [
     "CompiledExpression",
     "GasExhaustedError",
     "evaluate",
+    "evaluate_batch",
 ]
 
 @typing.final
@@ -131,4 +132,29 @@ def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, ty
         >>> import py_matheval
         >>> py_matheval.evaluate("2 ^ 10")
         Decimal('1024')
+    """
+
+def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+    r"""
+    Evaluate many compiled expressions against a single set of variables.
+    
+    Builds the variable context once, then runs every expression in one
+    call, releasing the GIL for the whole batch. Semantics match calling
+    `.evaluate(vars, gas)` on each expression in order; the first failing
+    expression raises and discards the whole batch.
+    
+    Args:
+        expressions: A list of `CompiledExpression` objects.
+        vars: Variables shared by all expressions.
+        gas: Gas limit renewed for each expression.
+    
+    Raises:
+        GasExhaustedError: If any expression exceeds `gas`.
+        RuntimeError: If any expression fails (e.g. unknown variable).
+        ValueError: If `gas` is negative.
+    
+    Example:
+        >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
+        >>> py_matheval.evaluate_batch(exprs, {"a": 2})
+        [Decimal('3'), Decimal('4')]
     """
