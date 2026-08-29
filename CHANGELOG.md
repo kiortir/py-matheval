@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-08-29
+
+### Changed
+
+- Parsing, compilation and `from_bytecode_json()` now release the GIL:
+  constructing a `CompiledExpression` from a large expression no longer
+  blocks other Python threads.
+
 ## [0.2.2] - 2026-08-29
 
 ### Added
