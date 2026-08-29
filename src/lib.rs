@@ -1,6 +1,9 @@
 use crate::runtime::expr::{CompiledExpression, evaluate};
 use pyo3::prelude::*;
+#[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::{create_exception, define_stub_info_gatherer};
+#[cfg(not(feature = "stub-gen"))]
+use pyo3::create_exception;
 
 mod compiler;
 mod parser;
@@ -24,4 +27,5 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+#[cfg(feature = "stub-gen")]
 define_stub_info_gatherer!(stub_info);

@@ -6,6 +6,7 @@ use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
 use pyo3::{Bound, PyAny, PyResult, Python, pyclass, pyfunction, pymethods};
+#[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
@@ -58,14 +59,14 @@ fn value_to_decimal(value: &Bound<'_, pyo3::PyAny>, key: &str) -> PyResult<Decim
 }
 
 #[pyclass(module = "py_matheval._lib")]
-#[gen_stub_pyclass]
+#[cfg_attr(feature = "stub-gen", gen_stub_pyclass)]
 pub struct CompiledExpression {
     pub bytecode: Vec<OpCode>,
     source: Option<String>,
     max_depth: usize,
 }
 
-#[gen_stub_pymethods]
+#[cfg_attr(feature = "stub-gen", gen_stub_pymethods)]
 #[pymethods]
 impl CompiledExpression {
     #[new]
@@ -188,7 +189,7 @@ impl CompiledExpression {
 }
 
 #[pyfunction]
-#[gen_stub_pyfunction]
+#[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
 #[pyo3(signature = (expression, vars = None, gas = None, max_depth = None))]
 pub(crate) fn evaluate(
     py: Python<'_>,

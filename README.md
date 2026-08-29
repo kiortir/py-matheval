@@ -164,7 +164,7 @@ PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
 .venv/bin/pytest
 
 # Regenerate type stubs py_matheval/_lib/__init__.pyi
-cargo run --bin stub_gen
+cargo run --bin stub_gen --features stub-gen
 ```
 
 `cargo` lives in `~/.cargo/bin` and `uv` in `~/.local/bin` — extend `PATH`

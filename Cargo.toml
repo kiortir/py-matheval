@@ -19,8 +19,16 @@ serde = { version = "1", features = ["derive"] }
 uuid = { version = "1.10", features = ["serde", "v4", "v7"] }
 rust_decimal = { version = "1.33", features = ["maths"] }
 lalrpop-util = "0.23.1"
-pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"] }
+pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"], optional = true }
 serde_json = "1.0.149"
+
+[features]
+stub-gen = ["dep:pyo3-stub-gen"]
+
+[[bin]]
+name = "stub_gen"
+path = "src/bin/stub_gen.rs"
+required-features = ["stub-gen"]
 
 [build-dependencies]
 lalrpop = "0.23.1"
