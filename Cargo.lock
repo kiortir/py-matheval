@@ -853,7 +853,7 @@ dependencies = [
 
 [[package]]
 name = "py_matheval"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "lalrpop",
  "lalrpop-util 0.23.1",
