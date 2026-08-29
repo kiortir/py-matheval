@@ -23,7 +23,7 @@ metering and nesting-depth limits — powered by Rust.
 
 ## Installation
 
-Python 3.8+.
+Python 3.10+.
 
 From PyPI:
 
