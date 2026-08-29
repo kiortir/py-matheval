@@ -9,7 +9,7 @@ mod compiler;
 mod parser;
 mod runtime;
 mod vm;
-create_exception!(py_matheval._lib, GasExhaustedError, pyo3::exceptions::PyRuntimeError);
+create_exception!(py_matheval._lib, GasExhaustedError, pyo3::exceptions::PyRuntimeError, "Raised when an evaluation exceeds its gas limit.");
 // mod stubs;
 
 // #[gen_stub_pyfunction]

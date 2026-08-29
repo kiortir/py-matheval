@@ -12,18 +12,123 @@ __all__ = [
 
 @typing.final
 class CompiledExpression:
-    def __new__(cls, expression: builtins.str, max_depth: typing.Optional[builtins.int] = None) -> CompiledExpression: ...
+    r"""
+    A compiled math expression evaluated with exact `Decimal` arithmetic.
+    
+    The expression is compiled once; the resulting bytecode can then be
+    evaluated repeatedly with different variables and gas limits.
+    
+    Create with `CompiledExpression(expression, max_depth=None)`, where
+    `max_depth` bounds expression nesting depth (1..=1024, default 15).
+    Raises `ValueError` on parse failure, exceeded depth or out-of-range
+    `max_depth`.
+    
+    Example:
+        >>> from py_matheval import CompiledExpression
+        >>> expr = CompiledExpression("a + b * 2")
+        >>> expr.evaluate({"a": 1, "b": 5})
+        Decimal('11')
+    """
+    def __new__(cls, expression: builtins.str, max_depth: typing.Optional[builtins.int] = None) -> CompiledExpression:
+        r"""
+        Create a compiled expression from a source string.
+        
+        Args:
+            expression: The expression source, e.g. `"a + b * 2"`.
+            max_depth: Maximum expression nesting depth, 1..=1024.
+                Defaults to 15.
+        
+        Raises:
+            ValueError: If the expression fails to parse or exceeds
+                `max_depth`, or `max_depth` is out of range.
+        
+        Example:
+            >>> CompiledExpression("2 ^ 10").evaluate()
+            Decimal('1024')
+        """
     @classmethod
-    def from_bytecode_json(cls, json_str: builtins.str) -> CompiledExpression: ...
-    def to_bytecode_json(self) -> builtins.str: ...
-    def variables(self) -> builtins.list[builtins.str]: ...
+    def from_bytecode_json(cls, json_str: builtins.str) -> CompiledExpression:
+        r"""
+        Rebuild a compiled expression from JSON produced by
+        `to_bytecode_json()`.
+        
+        The original source is not retained, so `repr()` falls back to an
+        op count and `max_depth` resets to the default.
+        
+        Raises:
+            ValueError: If the JSON does not match the bytecode schema.
+        
+        Example:
+            >>> expr = CompiledExpression("1 + 2")
+            >>> clone = CompiledExpression.from_bytecode_json(
+            ...     expr.to_bytecode_json())
+            >>> clone.evaluate()
+            Decimal('3')
+        """
+    def to_bytecode_json(self) -> builtins.str:
+        r"""
+        Serialize the compiled bytecode to a JSON string.
+        
+        Example:
+            >>> CompiledExpression("1 + 2").to_bytecode_json()
+            '[{"PushConst":"1"},{"PushConst":"2"},"Add"]'
+        """
+    def variables(self) -> builtins.list[builtins.str]:
+        r"""
+        Return the sorted, unique variable names used by the expression.
+        
+        UUID variables appear in canonical braced form `"{...}"` and can be
+        used directly as keys in `evaluate()`.
+        
+        Example:
+            >>> CompiledExpression("b + a + a").variables()
+            ['a', 'b']
+        """
     def __repr__(self) -> builtins.str: ...
     def __eq__(self, other: builtins.object) -> builtins.bool: ...
     def __reduce__(self) -> tuple[typing.Any, tuple[builtins.str], tuple[typing.Optional[builtins.str], builtins.int]]: ...
     def __setstate__(self, state: tuple[typing.Optional[builtins.str], builtins.int]) -> None: ...
-    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> decimal.Decimal: ...
+    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+        r"""
+        Evaluate the compiled expression.
+        
+        Args:
+            vars: Mapping of variable names (or `"{uuid}"` keys) to values
+                (`Decimal`, `int`, `float` or numeric `str`).
+            gas: Optional gas limit. Light operations cost 1, arithmetic and
+                function calls cost 3, `a ^ b` costs 1 + ceil(|b|).
+        
+        Returns:
+            The result as a `decimal.Decimal`.
+        
+        Raises:
+            GasExhaustedError: If the gas limit is exceeded.
+            ZeroDivisionError: On division by zero.
+            OverflowError: On decimal overflow.
+            RuntimeError: If a variable is not found.
+            ValueError: If `gas` is negative.
+        
+        Example:
+            >>> expr = CompiledExpression("a + b * 2")
+            >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
+            Decimal('11')
+        """
 
 class GasExhaustedError(builtins.RuntimeError):
+    r"""
+    Raised when an evaluation exceeds its gas limit.
+    """
     ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None) -> decimal.Decimal: ...
+def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+    r"""
+    Compile and evaluate an expression in one step.
+    
+    Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
+    gas)`; the compiled form is not retained.
+    
+    Example:
+        >>> import py_matheval
+        >>> py_matheval.evaluate("2 ^ 10")
+        Decimal('1024')
+    """
