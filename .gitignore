@@ -74,3 +74,6 @@ docs/_build/
 # Pyenv
 .python-version
 .superpowers/
+
+# Internal design docs
+docs/
