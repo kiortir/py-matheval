@@ -164,6 +164,49 @@ impl CompiledExpression {
         })
     }
 
+    /// Rebuild many compiled expressions from JSON strings in one call.
+    ///
+    /// Equivalent to calling `from_bytecode_json()` on each string, but
+    /// parses the whole list in a single GIL-free pass. The first invalid
+    /// JSON raises `ValueError` and discards the whole batch. Rebuilt
+    /// objects have no source (see `from_bytecode_json()`).
+    ///
+    /// Args:
+    ///     json_strs: JSON strings produced by `to_bytecode_json()`.
+    ///
+    /// Raises:
+    ///     ValueError: If any JSON does not match the bytecode schema.
+    ///
+    /// Example:
+    ///     >>> expr = CompiledExpression("1 + 2")
+    ///     >>> clones = CompiledExpression.from_bytecode_json_batch(
+    ///     ...     [expr.to_bytecode_json()])
+    ///     >>> clones[0].evaluate()
+    ///     Decimal('3')
+    #[classmethod]
+    fn from_bytecode_json_batch(
+        _cls: &Bound<'_, PyType>,
+        py: Python<'_>,
+        json_strs: Vec<String>,
+    ) -> PyResult<Vec<Self>> {
+        let bytecodes = py
+            .detach(|| -> Result<Vec<Vec<OpCode>>, serde_json::Error> {
+                json_strs
+                    .iter()
+                    .map(|s| serde_json::from_str(s))
+                    .collect()
+            })
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        Ok(bytecodes
+            .into_iter()
+            .map(|bytecode| CompiledExpression {
+                bytecode,
+                source: None,
+                max_depth: DEFAULT_MAX_DEPTH,
+            })
+            .collect())
+    }
+
     /// Serialize the compiled bytecode to a JSON string.
     ///
     /// Example:

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CompiledExpression.from_bytecode_json_batch(json_strs)`: deserialize many
+  bytecode JSON strings in one GIL-free call (fail-fast on the first invalid
+  JSON).
+
 ## [0.3.0] - 2026-08-29
 
 ### Added

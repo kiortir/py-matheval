@@ -185,6 +185,31 @@ class TestBatchEvaluate:
         ]
 
 
+class TestBatchDeserialize:
+    def test_basic(self):
+        j1 = CompiledExpression("1 + 2").to_bytecode_json()
+        j2 = CompiledExpression("a * 2").to_bytecode_json()
+        objs = CompiledExpression.from_bytecode_json_batch([j1, j2])
+        assert len(objs) == 2
+        assert objs[0].evaluate() == 3
+        assert objs[1].evaluate({"a": 4}) == 8
+        assert repr(objs[0]).startswith("<CompiledExpression (")
+
+    def test_equals_single_path(self):
+        j = CompiledExpression("a + b * 2").to_bytecode_json()
+        batch = CompiledExpression.from_bytecode_json_batch([j])[0]
+        single = CompiledExpression.from_bytecode_json(j)
+        assert batch == single
+
+    def test_empty(self):
+        assert CompiledExpression.from_bytecode_json_batch([]) == []
+
+    def test_fail_fast(self):
+        j = CompiledExpression("1 + 2").to_bytecode_json()
+        with pytest.raises(ValueError, match="unknown variant"):
+            CompiledExpression.from_bytecode_json_batch([j, '["Bogus"]'])
+
+
 class TestStub:
     def test_stub_contains_new_api(self):
         text = STUB_PATH.read_text()

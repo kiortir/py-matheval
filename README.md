@@ -92,6 +92,8 @@ class CompiledExpression:
     to_bytecode_json() -> str
     @classmethod
     from_bytecode_json(json: str) -> CompiledExpression
+    @classmethod
+    from_bytecode_json_batch(json_strs: list[str]) -> list[CompiledExpression]
 
 exception GasExhaustedError(RuntimeError)
 ```
@@ -99,6 +101,9 @@ exception GasExhaustedError(RuntimeError)
 `evaluate_batch()` builds the variable context once and evaluates many
 `CompiledExpression` objects in a single call with the GIL released —
 the fast path for bulk workloads. Gas is renewed for each expression.
+`from_bytecode_json_batch()` deserializes many JSON strings in one
+GIL-free call — use it instead of a loop of `from_bytecode_json()`
+(especially from threads).
 
 ### Operators
 
