@@ -122,6 +122,25 @@ class TestThreading:
             a = i // 50 + i % 50
             assert r == Decimal(a * a + 1)
 
+    def test_threaded_compile(self):
+        results = [None] * 200
+
+        def worker(offset):
+            for i in range(50):
+                expr = CompiledExpression("a + b * 2")
+                results[offset + i] = expr.evaluate({"a": i, "b": offset})
+
+        threads = [threading.Thread(target=worker, args=(t * 50,)) for t in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        for idx, r in enumerate(results):
+            offset = idx // 50 * 50
+            i = idx % 50
+            assert r == Decimal(i + offset * 2)
+
 
 class TestStub:
     def test_stub_contains_new_api(self):

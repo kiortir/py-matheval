@@ -100,7 +100,7 @@ impl CompiledExpression {
     ///     Decimal('1024')
     #[new]
     #[pyo3(signature = (expression, max_depth = None))]
-    fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
+    fn new(py: Python<'_>, expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
         let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
         if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -108,7 +108,8 @@ impl CompiledExpression {
                 MAX_ALLOWED_DEPTH
             )));
         }
-        let bytecode = Compiler::compile_str(expression, max_depth as usize)
+        let bytecode = py
+            .detach(|| Compiler::compile_str(expression, max_depth as usize))
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
         Ok(CompiledExpression {
             bytecode,
@@ -133,8 +134,13 @@ impl CompiledExpression {
     ///     >>> clone.evaluate()
     ///     Decimal('3')
     #[classmethod]
-    fn from_bytecode_json(_cls: &Bound<'_, PyType>, json_str: String) -> PyResult<Self> {
-        let bytecode: Vec<OpCode> = serde_json::from_str(&json_str)
+    fn from_bytecode_json(
+        _cls: &Bound<'_, PyType>,
+        py: Python<'_>,
+        json_str: String,
+    ) -> PyResult<Self> {
+        let bytecode: Vec<OpCode> = py
+            .detach(|| serde_json::from_str(&json_str))
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(CompiledExpression {
             bytecode,
@@ -286,7 +292,7 @@ pub(crate) fn evaluate(
     gas: Option<i64>,
     max_depth: Option<i64>,
 ) -> PyResult<Decimal> {
-    let compiled = CompiledExpression::new(expression, max_depth)?;
+    let compiled = CompiledExpression::new(py, expression, max_depth)?;
     compiled.evaluate(py, vars, gas)
 }
 
