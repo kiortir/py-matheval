@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Type stub: module-level `evaluate()` parameters now declare their
+  `None` defaults, `dict` parameters carry type arguments, and `__eq__`
+  accepts `object` — the generated stub passes `mypy --strict`.
+- `stub_gen` tool source is now tracked in git (previously caught by an
+  over-broad `bin/` ignore pattern).
+
 ## [0.2.0] - 2026-08-29
 
 ### Added
