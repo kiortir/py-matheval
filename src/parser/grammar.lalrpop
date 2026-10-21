@@ -37,16 +37,16 @@ Compare: Expr = {
 };
 
 Add: Expr = {
-    <a:Mul> "+" <b:Add> => Expr::Add(Box::new(a), Box::new(b)),
-    <a:Mul> "-" <b:Add> => Expr::Sub(Box::new(a), Box::new(b)),
+    <a:Add> "+" <b:Mul> => Expr::Add(Box::new(a), Box::new(b)),
+    <a:Add> "-" <b:Mul> => Expr::Sub(Box::new(a), Box::new(b)),
     <a:Mul> => a
 };
 
 Mul: Expr = {
-    <a:Pow> "*" <b:Mul> => Expr::Mul(Box::new(a), Box::new(b)),
-    <a:Pow> "/" <b:Mul> => Expr::Div(Box::new(a), Box::new(b)),
-    <a:Pow> "//" <b:Mul> => Expr::FloorDiv(Box::new(a), Box::new(b)),
-    <a:Pow> "%" <b:Mul> => Expr::Mod(Box::new(a), Box::new(b)),
+    <a:Mul> "*" <b:Pow> => Expr::Mul(Box::new(a), Box::new(b)),
+    <a:Mul> "/" <b:Pow> => Expr::Div(Box::new(a), Box::new(b)),
+    <a:Mul> "//" <b:Pow> => Expr::FloorDiv(Box::new(a), Box::new(b)),
+    <a:Mul> "%" <b:Pow> => Expr::Mod(Box::new(a), Box::new(b)),
     <a:Pow> => a
 };
 

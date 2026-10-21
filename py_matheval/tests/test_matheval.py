@@ -347,3 +347,41 @@ class TestGas:
         with pytest.raises(GasExhaustedError):
             CompiledExpression("1 ? 2 : 3").evaluate(gas=3)
         assert CompiledExpression("0 ? 2 : 3").evaluate(gas=3) == Decimal("3")
+
+
+class TestOperatorAssociativity:
+    def test_sub_then_add_is_left_associative(self):
+        assert evaluate("10 - 2 + 3") == Decimal("11")
+
+    def test_sub_chains_are_left_associative(self):
+        assert evaluate("10 - 2 - 3") == Decimal("5")
+
+    def test_long_sub_add_chain(self):
+        assert evaluate("100 - 10 - 20 - 30") == Decimal("40")
+
+    def test_sub_add_mixed(self):
+        assert evaluate("50 - 5 + 3") == Decimal("48")
+
+    def test_div_then_mul_is_left_associative(self):
+        assert evaluate("10 / 2 * 5") == Decimal("25")
+
+    def test_div_chains_are_left_associative(self):
+        assert evaluate("10 / 2 / 5") == Decimal("1")
+
+    def test_long_div_chain(self):
+        assert evaluate("100 / 10 / 5") == Decimal("2")
+
+    def test_mod_chain_is_left_associative(self):
+        assert evaluate("10 % 4 % 3") == Decimal("2")
+
+    def test_mixed_precedence_across_levels(self):
+        assert evaluate("20 - 4 * 5 + 1") == Decimal("1")
+
+    def test_explicit_parens_still_override(self):
+        assert evaluate("10 - (2 + 3)") == Decimal("5")
+
+    def test_pow_stays_right_associative(self):
+        assert evaluate("2 ^ 3 ^ 2") == Decimal("512")
+
+    def test_lazy_ternary_unaffected(self):
+        assert evaluate("0 > 1 ? 1 / 0 : 42") == Decimal("42")

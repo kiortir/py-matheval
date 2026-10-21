@@ -18,6 +18,9 @@ metering and nesting-depth limits — powered by Rust.
   (`{550e8400-e29b-41d4-a716-446655440000}`), both passable per call.
 - **Serialization** — pickle round-trips, eval-style `repr()`, equality by
   bytecode, and bytecode JSON export/import.
+- **Lazy conditionals** — the ternary `cond ? a : b` and its functional
+  synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
+  jump bytecode, no new opcodes).
 - **GIL released** during evaluation, so CPU-bound expressions from multiple
   Python threads run in parallel.
 
@@ -50,6 +53,11 @@ from py_matheval import evaluate
 evaluate("1 + 2 * 3")                    # Decimal('7')
 evaluate("2 ^ 10")                       # Decimal('1024')
 evaluate("a + b", vars={"a": 2, "b": 3}) # Decimal('5')
+
+# Lazy conditionals — only the selected branch runs:
+evaluate("if(1 > 0, 10, 20)")            # Decimal('10')
+evaluate("1 > 0 ? 10 : 20")              # Decimal('10')
+evaluate("if(x == 0, 0, 100 / x)", vars={"x": 0})  # Decimal('0')
 ```
 
 Compile once, evaluate repeatedly with a gas budget:
@@ -117,6 +125,7 @@ GIL-free call — use it instead of a loop of `from_bytecode_json()`
 | `==` `!=` `<` `<=` `>` `>=` | comparisons | |
 | `not` `and` `or` | logic | short-circuit, lowest precedence |
 | `c ? t : f` | ternary | lowest precedence |
+| `if(c, t, f)` | lazy conditional | synonym for the ternary; exactly 3 arguments |
 
 Comparison and logic operators return `Decimal` `1`/`0`.
 

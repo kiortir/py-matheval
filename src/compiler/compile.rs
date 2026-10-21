@@ -58,10 +58,17 @@ impl Compiler {
             }
 
             Expr::Call(name, args) => {
-                for arg in args {
-                    Self::emit(arg, out);
+                if name == "if" && args.len() == 3 {
+                    match args.as_slice() {
+                        [c, t, f] => Self::emit_ternary_like(c, t, f, out),
+                        _ => unreachable!("args.len() == 3 checked above"),
+                    }
+                } else {
+                    for arg in args {
+                        Self::emit(arg, out);
+                    }
+                    out.push(OpCode::Call(name.clone(), args.len()));
                 }
-                out.push(OpCode::Call(name.clone(), args.len()));
             }
 
             Expr::And(a, b) => {
@@ -88,22 +95,7 @@ impl Compiler {
             }
 
             Expr::Ternary(c, t, f) => {
-                Self::emit(c, out);
-                let jump_if_false = out.len();
-                out.push(OpCode::JumpIfFalse(UNRESOLVED_JUMP)); // patch later
-
-                Self::emit(t, out);
-                let jump_end = out.len();
-                out.push(OpCode::Jump(UNRESOLVED_JUMP));
-
-                let false_start = out.len();
-                Self::emit(f, out);
-
-                let end = out.len();
-
-                // patch jumps
-                out[jump_if_false] = OpCode::JumpIfFalse(false_start);
-                out[jump_end] = OpCode::Jump(end);
+                Self::emit_ternary_like(c, t, f, out);
             }
 
             Expr::Pow(a, b) => {
@@ -159,5 +151,26 @@ impl Compiler {
                 out.push(OpCode::Ge);
             }
         }
+    }
+
+    /// Emits the lazy conditional pattern shared by `cond ? a : b` and
+    /// `if(cond, a, b)`: only the selected branch is evaluated.
+    fn emit_ternary_like(c: &Expr, t: &Expr, f: &Expr, out: &mut Vec<OpCode>) {
+        Self::emit(c, out);
+        let jump_if_false = out.len();
+        out.push(OpCode::JumpIfFalse(UNRESOLVED_JUMP)); // patch later
+
+        Self::emit(t, out);
+        let jump_end = out.len();
+        out.push(OpCode::Jump(UNRESOLVED_JUMP));
+
+        let false_start = out.len();
+        Self::emit(f, out);
+
+        let end = out.len();
+
+        // patch jumps
+        out[jump_if_false] = OpCode::JumpIfFalse(false_start);
+        out[jump_end] = OpCode::Jump(end);
     }
 }
