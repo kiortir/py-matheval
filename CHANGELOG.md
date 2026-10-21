@@ -7,13 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-08-29
+## [0.5.0] - 2026-10-07
+
+### Added
+
+- Lazy functional conditional `if(cond, a, b)` as a synonym for the ternary
+  `cond ? a : b`: only the selected branch is evaluated, and the result is
+  compiled to the same jump bytecode (no new opcodes). `if()` with an arity
+  other than 3 is rejected at parse time.
 
 ### Added
 
 - `CompiledExpression.from_bytecode_json_batch(json_strs)`: deserialize many
   bytecode JSON strings in one GIL-free call (fail-fast on the first invalid
   JSON).
+
+### Fixed
+
+- Additive and multiplicative operators (`+ - * / // %`) are now
+  left-associative as in standard arithmetic; previously `-` and `/` chains
+  grouped right-associatively, giving wrong results (e.g. `10 - 2 + 3`
+  evaluated to 5 instead of 11).
 
 ## [0.3.0] - 2026-08-29
 
