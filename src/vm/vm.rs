@@ -1,12 +1,33 @@
 use rust_decimal::{Decimal, MathematicalOps};
 
 use super::context::Context;
+use super::functions;
 use super::gas::{opcode_cost, GasMeter};
 use super::errors::VmError;
 use crate::compiler::bytecode::OpCode;
 
 fn checked_op(v: Option<Decimal>, op: &str) -> Result<Decimal, VmError> {
     v.ok_or_else(|| VmError::Overflow(format!("{} overflow: result out of Decimal range", op)))
+}
+
+/// Static dispatch over the compile-time builtin set. The function table has
+/// no runtime registration API, so a `match` beats a hashed lookup and keeps
+/// `FunctionNotFound` semantics identical.
+fn dispatch(name: &str, args: &[Decimal]) -> Result<Decimal, VmError> {
+    match name {
+        "add" => functions::add(args),
+        "mul" => functions::multiply(args),
+        "max" => functions::max(args),
+        "round" => functions::round(args),
+        "sqrt" => functions::sqrt(args),
+        "min" => functions::min(args),
+        "abs" => functions::abs(args),
+        "floor" => functions::floor(args),
+        "ceil" => functions::ceil(args),
+        "sum" => functions::sum(args),
+        "average" => functions::average(args),
+        _ => Err(VmError::FunctionNotFound(name.to_string())),
+    }
 }
 
 pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decimal, VmError> {
@@ -94,17 +115,24 @@ pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decim
             }
 
             OpCode::Call(name, argc) => {
-                let mut args = Vec::new();
-                for _ in 0..*argc {
-                    args.push(stack.pop().ok_or(VmError::StackUnderflow)?);
-                }
-                args.reverse();
-
-                let func = ctx
-                    .functions
-                    .get(name.as_str())
-                    .ok_or_else(|| VmError::FunctionNotFound(name.clone()))?;
-                let result = func(args)?;
+                let argc = *argc;
+                let result = if argc <= 8 {
+                    // Heap-free path: fixed-size buffer popped in reverse
+                    // (index argc-1..0) so the order matches pop semantics
+                    // without an `args.reverse()` pass.
+                    let mut args = [Decimal::ZERO; 8];
+                    for i in (0..argc).rev() {
+                        args[i] = stack.pop().ok_or(VmError::StackUnderflow)?;
+                    }
+                    dispatch(name, &args[..argc])?
+                } else {
+                    let mut args = Vec::with_capacity(argc);
+                    for _ in 0..argc {
+                        args.push(stack.pop().ok_or(VmError::StackUnderflow)?);
+                    }
+                    args.reverse();
+                    dispatch(name, &args)?
+                };
                 stack.push(result);
                 ip += 1;
             }
@@ -235,7 +263,7 @@ mod tests {
     #[test]
     fn gas_limit_nine_allows_exact_expression() {
         let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
-        let ctx = Context::new();
+        let ctx = Context::with_capacity(0);
         assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(7));
     }
 
@@ -249,9 +277,9 @@ mod tests {
             OpCode::PushConst(Decimal::ONE),
             OpCode::Add,
         ];
-        assert!(run(&bc, &Context::new(), Some(5)).is_ok());
+        assert!(run(&bc, &Context::with_capacity(0), Some(5)).is_ok());
         assert!(
-            run(&bc, &Context::new(), Some(4)).is_err(),
+            run(&bc, &Context::with_capacity(0), Some(4)).is_err(),
             "gas budget 4 must reject a 5-cost program today"
         );
     }
@@ -261,9 +289,9 @@ mod tests {
         // 60 × PushConst(1) + 59 × Add = 60·1 + 59·3 = 237
         let mut bc: Vec<OpCode> = (0..60).map(|_| OpCode::PushConst(Decimal::ONE)).collect();
         bc.extend((0..59).map(|_| OpCode::Add));
-        assert!(run(&bc, &Context::new(), Some(237)).is_ok());
+        assert!(run(&bc, &Context::with_capacity(0), Some(237)).is_ok());
         assert!(
-            run(&bc, &Context::new(), Some(236)).is_err(),
+            run(&bc, &Context::with_capacity(0), Some(236)).is_err(),
             "gas budget 236 must reject a 237-cost program today"
         );
     }
@@ -276,7 +304,7 @@ mod tests {
             OpCode::PushConst(Decimal::ZERO),
             OpCode::Div,
         ];
-        let err = run(&bc, &Context::new(), None).unwrap_err();
+        let err = run(&bc, &Context::with_capacity(0), None).unwrap_err();
         assert!(
             matches!(err, VmError::DivisionByZero),
             "expected DivisionByZero, got: {err:?}"
@@ -289,7 +317,7 @@ mod tests {
         // folding reduces executed ops and thus gas; documented in CHANGELOG).
         let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
         assert_eq!(bytecode, vec![OpCode::PushConst(Decimal::from(7))]);
-        let ctx = Context::new();
+        let ctx = Context::with_capacity(0);
         assert!(matches!(run(&bytecode, &ctx, Some(0)), Err(VmError::OutOfGas { .. })));
         assert_eq!(run(&bytecode, &ctx, Some(1)).unwrap(), Decimal::from(7));
     }
@@ -297,7 +325,55 @@ mod tests {
     #[test]
     fn gas_none_is_unmetered() {
         let bytecode = Compiler::compile_str("1+1", 1024).unwrap();
-        let ctx = Context::new();
+        let ctx = Context::with_capacity(0);
         assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::from(2));
+    }
+
+    // --- Characterization pins (compiler-optimizations track, Task 5: call dispatch) ---
+
+    #[test]
+    fn call_unknown_function_error_unchanged() {
+        let bytecode = Compiler::compile_str("nosuch(1)", 1024).unwrap();
+        let err = run(&bytecode, &Context::with_capacity(0), None).unwrap_err();
+        assert!(
+            matches!(err, VmError::FunctionNotFound(ref n) if n == "nosuch"),
+            "error must stay FunctionNotFound with the same payload"
+        );
+    }
+
+    #[test]
+    fn call_with_nine_args_works() {
+        // >8-arg fallback: heap path must keep min(1..9) working.
+        let src = format!(
+            "min({})",
+            (1..=9).map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        );
+        let bytecode = Compiler::compile_str(&src, 1024).unwrap();
+        assert_eq!(run(&bytecode, &Context::with_capacity(0), None).unwrap(), Decimal::ONE);
+    }
+
+    #[test]
+    fn dispatch_all_eleven_names() {
+        let d = |n: i64| Decimal::new(n, 0);
+        let table: &[(&str, &[Decimal], Decimal)] = &[
+            ("add", &[d(1), d(2)], d(3)),
+            ("mul", &[d(3), d(4)], d(12)),
+            ("max", &[d(2), d(9)], d(9)),
+            ("round", &[Decimal::new(15, 1)], d(2)),
+            ("sqrt", &[d(4)], d(2)),
+            ("min", &[d(1), d(9)], d(1)),
+            ("abs", &[d(-3)], d(3)),
+            ("floor", &[Decimal::new(15, 1)], d(1)),
+            ("ceil", &[Decimal::new(12, 1)], d(2)),
+            ("sum", &[d(1), d(2), d(3)], d(6)),
+            ("average", &[d(2), d(4)], d(3)),
+        ];
+        for (name, args, expected) in table {
+            assert_eq!(dispatch(name, args).unwrap(), *expected, "dispatch({name})");
+        }
+        match dispatch("nosuch", &[d(1)]) {
+            Err(VmError::FunctionNotFound(n)) => assert_eq!(n, "nosuch"),
+            other => panic!("expected FunctionNotFound(nosuch), got {other:?}"),
+        }
     }
 }

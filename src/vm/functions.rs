@@ -2,13 +2,13 @@ use rust_decimal::{Decimal, MathematicalOps, prelude::ToPrimitive};
 
 use crate::vm::errors::VmError;
 
-pub fn add(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn add(args: &[Decimal]) -> Result<Decimal, VmError> {
     checked_fold(args)
 }
 
-pub fn multiply(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn multiply(args: &[Decimal]) -> Result<Decimal, VmError> {
     let mut acc = Decimal::ONE;
-    for a in args {
+    for &a in args {
         acc = acc
             .checked_mul(a)
             .ok_or_else(|| VmError::Overflow("Multiplication overflow: result out of Decimal range".to_string()))?;
@@ -16,9 +16,9 @@ pub fn multiply(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(acc)
 }
 
-fn checked_fold(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+fn checked_fold(args: &[Decimal]) -> Result<Decimal, VmError> {
     let mut acc = Decimal::ZERO;
-    for a in args {
+    for &a in args {
         acc = acc
             .checked_add(a)
             .ok_or_else(|| VmError::Overflow("Addition overflow: result out of Decimal range".to_string()))?;
@@ -26,11 +26,11 @@ fn checked_fold(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(acc)
 }
 
-pub fn sum(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn sum(args: &[Decimal]) -> Result<Decimal, VmError> {
     Ok(checked_fold(args)?)
 }
 
-pub fn average(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn average(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.is_empty() {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -43,7 +43,7 @@ pub fn average(args: Vec<Decimal>) -> Result<Decimal, VmError> {
         .ok_or_else(|| VmError::Overflow("Division overflow: result out of Decimal range".to_string()))
 }
 
-pub fn max(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn max(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.is_empty() {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -53,7 +53,7 @@ pub fn max(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(*args.iter().max().unwrap())
 }
 
-pub fn round(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn round(args: &[Decimal]) -> Result<Decimal, VmError> {
     match args.len() {
         1 => Ok(args[0].round()),
         2 => Ok(args[0].round_dp(args[1].to_u32().ok_or_else(|| {
@@ -83,7 +83,7 @@ pub fn round(args: Vec<Decimal>) -> Result<Decimal, VmError> {
 //     }
 // }
 
-pub fn sqrt(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn sqrt(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.len() != 1 {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -99,7 +99,7 @@ pub fn sqrt(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     })
 }
 
-pub fn min(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn min(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.is_empty() {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -109,7 +109,7 @@ pub fn min(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(*args.iter().min().unwrap())
 }
 
-pub fn abs(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn abs(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.len() != 1 {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -119,7 +119,7 @@ pub fn abs(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(args[0].abs())
 }
 
-pub fn floor(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn floor(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.len() != 1 {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
@@ -129,7 +129,7 @@ pub fn floor(args: Vec<Decimal>) -> Result<Decimal, VmError> {
     Ok(args[0].floor())
 }
 
-pub fn ceil(args: Vec<Decimal>) -> Result<Decimal, VmError> {
+pub fn ceil(args: &[Decimal]) -> Result<Decimal, VmError> {
     if args.len() != 1 {
         return Err(VmError::InvalidArgumentCount {
             expected: 1,
