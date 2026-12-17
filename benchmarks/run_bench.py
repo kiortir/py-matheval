@@ -354,14 +354,20 @@ def run_all() -> list[Row]:
     return rows
 
 
-def batch_row() -> str:
-    """Informational batch line: 1000 prebuilt expressions, compile excluded."""
-    exprs = [CompiledExpression(f"a * {i} + b") for i in range(1000)]
-    batch_us = time_callable(lambda: evaluate_batch(exprs, vars={"a": 3, "b": 7}))
-    total_ms = batch_us / 1000.0
-    per_expr_us = batch_us / 1000.0
-    return (f"batch1000: {total_ms:.3f} ms total ({per_expr_us:.2f} µs/expr) "
-            f"— py_matheval only (compile excluded from timed region)")
+def batch_expressions() -> list[tuple[str, dict[str, float]]]:
+    """1000 distinct pricing-shape expressions, deterministic, i = 0..999.
+
+    Same formula family as the `pricing` scenario and hetero shape 0, with
+    per-index constants and `_{i}`-suffixed names so a single union vars
+    dict serves the whole batch.
+    """
+    out: list[tuple[str, dict[str, float]]] = []
+    for i in range(1000):
+        n = f"_{i}"
+        vars_ = {"price" + n: 10.0 + i, "qty" + n: (i % 7) + 1,
+                 "disc" + n: 0.05 + (i % 5) * 0.05, "tax" + n: 0.1 + (i % 3) * 0.05}
+        out.append((f"price{n} * qty{n} * (1 - disc{n}) * (1 + tax{n})", vars_))
+    return out
 
 
 def hetero_expressions() -> list[tuple[str, str, dict[str, float]]]:
@@ -454,8 +460,16 @@ def hetero_row() -> str:
     return "\n".join(out)
 
 
-def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
-    """Threaded throughput section: 1000 pricing evals over 6 threads, compiled mode."""
+def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
+    """Throughput patterns section: one table, three usage patterns.
+
+    compiled — tight loop over one fixed pricing expression (from the timed
+    rows, passed in). threaded — 1000 pricing evals over 6 threads, compiled
+    mode. batch1000 — 1000 distinct pricing-shape expressions via each
+    library's best batch mechanism (py_matheval's native `evaluate_batch`
+    vs a Python loop over prebuilt artifacts for the rest).
+    """
+    # --- threaded part: 1000 pricing evals over 6 threads, compiled mode ---
     sc = next(s for s in SCENARIOS if s.id == "pricing")
     expr, vars_map = sc.py_matheval_expr, dict(sc.vars_map)
     n_threads, total = 6, 1000
@@ -519,26 +533,83 @@ def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
     for lib, fn in runners.items():
         got = fn()
         if not _matches(got, expected_total):
-            raise SystemExit(f"threaded throughput [{lib}]: got {got!r}, expected {expected_total!r}")
+            raise SystemExit(f"throughput patterns [{lib}] threaded: got {got!r}, "
+                             f"expected {expected_total!r}")
 
-    out = ["## Threaded throughput (6 threads, compiled)", "",
-           "1000 pricing evaluations split across 6 worker threads in **compiled** "
-           "mode — the realistic server pattern. Each thread gets its own prebuilt "
-           "expression instance; the pool is built outside the timed region and the "
-           "timed region is thread submit + join. Effective µs/op = wall time per "
-           "evaluation; the ratio is against the same library's single-thread "
-           "compiled `pricing` row above, which times a tight loop without pool "
-           "overhead — so the ratio includes thread submit/join and aggregation "
-           "cost. At this µs-scale work unit the row is dominated by per-call GIL "
-           "hand-off: it measures threaded overhead, not parallel scaling.", "",
-           "| Library | µs/op (effective) | × vs compiled row |", "|---|---|---|"]
+    threaded_us: dict[str, float] = {}
     for lib in LIBS:
         us = time_callable(runners[lib]) / total
         if not 0.01 <= us <= 50.0:
-            raise SystemExit(f"threaded throughput [{lib}]: effective {us:.2f} µs/op "
-                             "outside the plausible 0.01–50 band")
-        speed = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib] / us:.2f}×"
-        out.append(f"| {lib} | {us:.2f} | {speed} |")
+            raise SystemExit(f"throughput patterns [{lib}] threaded: effective "
+                             f"{us:.2f} µs/op outside the plausible 0.01–50 band")
+        threaded_us[lib] = us
+
+    # --- batch part: 1000 distinct pricing-shape expressions ---
+    items = batch_expressions()
+    batch_exprs = [p for p, _ in items]
+    all_vars: dict[str, float] = {}
+    for _, v in items:
+        all_vars.update(v)
+
+    batch_ref = evaluate_batch([CompiledExpression(p) for p in batch_exprs], vars=all_vars)
+    batch_expected = math.fsum(float(r) for r in batch_ref)
+
+    # Prebuilt artifacts OUTSIDE the timed region (spec: precompile everything).
+    batch_ces = [CompiledExpression(p) for p in batch_exprs]
+    codes = [compile(p, "<bench>", "eval") for p in batch_exprs]
+    batch_globals = {"__builtins__": {}, **all_vars}
+
+    se = SimpleEval(names=dict(all_vars))
+    se_parsed = [se.parse(p) for p in batch_exprs]
+
+    interp = asteval.Interpreter()
+    interp.symtable.update(all_vars)
+    ae_nodes = [interp.parse(p) for p in batch_exprs]
+
+    batch_runners = {
+        "py_matheval": lambda: math.fsum([float(r) for r in
+                                          evaluate_batch(batch_ces, vars=all_vars)]),
+        "eval": lambda: math.fsum([eval(c, batch_globals) for c in codes]),  # noqa: S307
+        "simpleeval": lambda: math.fsum([se.eval(p, previously_parsed=pp)
+                                         for p, pp in zip(batch_exprs, se_parsed)]),
+        "asteval": lambda: math.fsum([interp.eval(nd) for nd in ae_nodes]),
+    }
+    for lib, fn in batch_runners.items():
+        got = fn()
+        if not _matches(got, batch_expected):
+            raise SystemExit(f"throughput patterns [{lib}] batch1000: got {got!r}, "
+                             f"expected {batch_expected!r}")
+
+    batch_us: dict[str, float] = {}
+    for lib in LIBS:
+        per_expr = time_callable(batch_runners[lib]) / 1000.0
+        if not 0.01 <= per_expr <= 50.0:
+            raise SystemExit(f"throughput patterns [{lib}] batch1000: {per_expr:.2f} "
+                             "µs/expr outside the plausible 0.01–50 band")
+        batch_us[lib] = per_expr
+
+    # --- one section, three pattern columns (no bold: different patterns/units) ---
+    out = ["## Throughput patterns", "",
+           "Three usage patterns side by side. **compiled** repeats one fixed pricing "
+           "expression in a tight loop (µs/op, from the timing table above). **threaded** "
+           "splits 1000 evaluations of that expression over 6 worker threads in compiled "
+           "mode; effective µs/op includes thread submit/join and aggregation, and at this "
+           "µs-scale work unit is dominated by per-call GIL hand-off — it measures threaded "
+           "overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* "
+           "pricing-shape expressions (same formula, per-index constants and names), all "
+           "precompiled outside the timed region, reported as µs/expr — a different unit "
+           "and workload from the first two columns.", "",
+           "Batch is a capability difference, not just a speed one: only py_matheval ships "
+           "a batch API (`evaluate_batch` — one crossing into Rust for the whole run, gas "
+           "renewed per expression). The other libraries have no batch API, so their best "
+           "available batch is a Python loop over prebuilt artifacts — that loop is charged "
+           "to them as part of using them, exactly as py_matheval's batch call is charged "
+           "to it.", "",
+           "| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) |",
+           "|---|---|---|---|"]
+    for lib in LIBS:
+        comp = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib]:.2f}"
+        out.append(f"| {lib} | {comp} | {threaded_us[lib]:.2f} | {batch_us[lib]:.2f} |")
     return "\n".join(out)
 
 
@@ -665,10 +736,10 @@ def _mode_label(lib: str, mode: str) -> str:
     return mode
 
 
-def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
-                    threaded_md: str, env_lines: list[str]) -> str:
-    """Render the full REPORT.md from timed rows + batch line + the two
-    usage-pattern sections (hetero batch, threaded throughput) + env header."""
+def render_markdown(rows: list[Row], hetero_md: str,
+                    patterns_md: str, env_lines: list[str]) -> str:
+    """Render the full REPORT.md from timed rows + the two usage-pattern
+    sections (hetero batch, throughput patterns) + env header."""
     by_key = {(r.scenario_id, r.library, r.mode): r for r in rows}
     out: list[str] = []
     out.append("# py_matheval benchmark report")
@@ -697,11 +768,14 @@ def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
     out.append("- Heterogeneous batch100: 100 distinct business expressions run one-off — "
                "every expression is parsed inside the timed region; setup (name tables, "
                "interpreters) stays outside it; reported as µs/expr.")
-    out.append("- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, "
-               "compiled mode only; each thread owns a prebuilt expression instance built "
-               "outside the timed region; timed region = thread submit + join; effective "
-               "µs/op = wall time per evaluation. At this µs-scale work unit the row "
-               "measures per-call GIL hand-off overhead rather than parallel scaling.")
+    out.append("- Throughput patterns: compiled repeats one fixed pricing expression (µs/op); "
+               "threaded splits 1000 evaluations over 6 worker threads (effective µs/op = "
+               "wall time per evaluation — at this µs-scale the row measures per-call GIL "
+               "hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
+               "expressions, all precompiled outside the timed region (µs/expr — a different "
+               "unit from µs/op). Batch is a capability difference: only py_matheval ships a "
+               "batch API (`evaluate_batch`); the other libraries' best batch is a Python "
+               "loop over prebuilt artifacts.")
     out.append("")
     out.append("## Semantics note")
     out.append("")
@@ -742,13 +816,9 @@ def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
     for lib, cell in zip(LIBS, compile_cells):
         out.append(f"| {lib} | {cell} |")
     out.append("")
-    out.append("## Batch throughput")
-    out.append("")
-    out.append(batch_line)
-    out.append("")
     out.append(hetero_md)
     out.append("")
-    out.append(threaded_md)
+    out.append(patterns_md)
     out.append("")
     out.append("## Capability matrix")
     out.append("")
@@ -784,13 +854,11 @@ def main(argv: list[str]) -> int:
         return 0
     rows = run_all()
     print_table(rows)
-    batch = batch_row()
-    print(batch)
     hetero_md = hetero_row()
     by_key = {(r.scenario_id, r.library, r.mode): r.us_per_op for r in rows}
     single_us = {lib: by_key.get(("pricing", lib, "compiled")) for lib in LIBS}
-    threaded_md = threaded_row(single_us)
-    REPORT_PATH.write_text(render_markdown(rows, batch, hetero_md, threaded_md,
+    patterns_md = patterns_row(single_us)
+    REPORT_PATH.write_text(render_markdown(rows, hetero_md, patterns_md,
                                            collect_env_lines()), encoding="utf-8")
     print(f"report written: {REPORT_PATH}")
     return 0

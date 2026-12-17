@@ -17,7 +17,7 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 - Two honest modes per library: **one-off** pays full parse + evaluation on every call; **compiled/preparsed** parses once outside the timed region so only evaluation is timed.
 - Preparsed specifics: asteval's one-off mode parses inline, its preparsed mode reuses `interp.eval(node)` on a prebuilt AST; simpleeval uses `eval(previously_parsed=...)`; `eval` reuses a `compile()` code object; py_matheval reuses a `CompiledExpression`.
 - Heterogeneous batch100: 100 distinct business expressions run one-off — every expression is parsed inside the timed region; setup (name tables, interpreters) stays outside it; reported as µs/expr.
-- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, compiled mode only; each thread owns a prebuilt expression instance built outside the timed region; timed region = thread submit + join; effective µs/op = wall time per evaluation. At this µs-scale work unit the row measures per-call GIL hand-off overhead rather than parallel scaling.
+- Throughput patterns: compiled repeats one fixed pricing expression (µs/op); threaded splits 1000 evaluations over 6 worker threads (effective µs/op = wall time per evaluation — at this µs-scale the row measures per-call GIL hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape expressions, all precompiled outside the timed region (µs/expr — a different unit from µs/op). Batch is a capability difference: only py_matheval ships a batch API (`evaluate_batch`); the other libraries' best batch is a Python loop over prebuilt artifacts.
 
 ## Semantics note
 
@@ -47,32 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.39 | 0.27 | 5.13 | **0.08** | 7.27 | 1.44 | 17.29 | 3.70 |
-| arith_vars | 2.15 | 0.83 | 5.04 | **0.12** | 6.86 | 1.29 | 19.23 | 4.34 |
-| funcs | 3.48 | 1.19 | 11.42 | **0.17** | 16.20 | 3.73 | 36.46 | 8.52 |
-| power | 0.84 | 0.27 | 3.51 | **0.07** | 4.05 | 0.54 | 9.14 | 1.75 |
-| cond | 2.32 | 0.49 | 6.48 | **0.10** | 7.90 | 1.07 | 20.72 | 3.69 |
-| logic | 2.39 | 0.79 | 8.71 | **0.10** | 10.23 | 1.58 | 26.27 | 4.76 |
-| chain60 | 10.39 | 0.26 | 27.37 | **0.07** | 81.76 | 37.35 | 178.06 | 48.85 |
-| deep100 | 28.14 | 0.26 | 100.18 | **0.07** | 206.03 | 68.41 | 388.94 | 86.85 |
-| frac | 5.61 | 3.34 | 7.47 | **0.14** | 10.52 | 2.12 | 29.36 | 6.76 |
-| pricing | 3.41 | 1.58 | 7.45 | **0.12** | 10.32 | 1.70 | 24.08 | 4.98 |
-| tiered | 3.00 | 0.51 | 13.89 | **0.12** | 17.35 | 2.35 | 39.30 | 6.57 |
-| scoring | 4.10 | 1.95 | 10.00 | **0.28** | 13.44 | 2.87 | 29.62 | 6.59 |
-| validation | 2.35 | 0.81 | 7.96 | **0.11** | 9.15 | 1.46 | 22.66 | 4.89 |
+| arith | 1.39 | 0.28 | 6.10 | **0.08** | 8.17 | 1.53 | 18.41 | 4.14 |
+| arith_vars | 4.82 | 1.50 | 8.98 | **0.13** | 7.87 | 1.33 | 21.53 | 5.50 |
+| funcs | 3.58 | 1.34 | 11.87 | **0.19** | 17.26 | 4.46 | 43.22 | 10.36 |
+| power | 1.03 | 0.31 | 4.15 | **0.08** | 4.41 | 0.57 | 9.85 | 1.99 |
+| cond | 2.65 | 0.56 | 7.51 | **0.11** | 9.07 | 1.20 | 39.77 | 5.22 |
+| logic | 3.44 | 1.18 | 9.22 | **0.11** | 10.87 | 1.70 | 26.99 | 5.12 |
+| chain60 | 10.73 | 0.28 | 29.01 | **0.08** | 92.43 | 38.87 | 191.29 | 52.65 |
+| deep100 | 30.32 | 0.31 | 112.37 | **0.08** | 230.68 | 73.22 | 435.93 | 94.97 |
+| frac | 6.43 | 3.70 | 8.06 | **0.15** | 11.02 | 2.28 | 31.52 | 7.18 |
+| pricing | 3.44 | 1.67 | 7.75 | **0.12** | 10.97 | 1.77 | 25.84 | 5.24 |
+| tiered | 3.45 | 0.53 | 14.83 | **0.13** | 18.54 | 2.53 | 41.66 | 6.78 |
+| scoring | 4.16 | 2.01 | 10.37 | **0.30** | 13.93 | 2.95 | 31.38 | 6.92 |
+| validation | 2.41 | 0.84 | 8.44 | **0.11** | 9.73 | 1.57 | 23.64 | 5.37 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.11** |
-| eval | 4.85 |
-| simpleeval | 4.99 |
-| asteval | 14.38 |
-
-## Batch throughput
-
-batch1000: 0.252 ms total (0.25 µs/expr) — py_matheval only (compile excluded from timed region)
+| py_matheval | **1.14** |
+| eval | 5.02 |
+| simpleeval | 5.18 |
+| asteval | 14.78 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -80,21 +76,23 @@ batch1000: 0.252 ms total (0.25 µs/expr) — py_matheval only (compile excluded
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **3.82** |
-| eval | 11.06 |
-| simpleeval | 13.76 |
-| asteval | 35.65 |
+| py_matheval | **4.01** |
+| eval | 11.59 |
+| simpleeval | 14.37 |
+| asteval | 37.81 |
 
-## Threaded throughput (6 threads, compiled)
+## Throughput patterns
 
-1000 pricing evaluations split across 6 worker threads in **compiled** mode — the realistic server pattern. Each thread gets its own prebuilt expression instance; the pool is built outside the timed region and the timed region is thread submit + join. Effective µs/op = wall time per evaluation; the ratio is against the same library's single-thread compiled `pricing` row above, which times a tight loop without pool overhead — so the ratio includes thread submit/join and aggregation cost. At this µs-scale work unit the row is dominated by per-call GIL hand-off: it measures threaded overhead, not parallel scaling.
+Three usage patterns side by side. **compiled** repeats one fixed pricing expression in a tight loop (µs/op, from the timing table above). **threaded** splits 1000 evaluations of that expression over 6 worker threads in compiled mode; effective µs/op includes thread submit/join and aggregation, and at this µs-scale work unit is dominated by per-call GIL hand-off — it measures threaded overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* pricing-shape expressions (same formula, per-index constants and names), all precompiled outside the timed region, reported as µs/expr — a different unit and workload from the first two columns.
 
-| Library | µs/op (effective) | × vs compiled row |
-|---|---|---|
-| py_matheval | 18.72 | 0.08× |
-| eval | 0.65 | 0.18× |
-| simpleeval | 2.49 | 0.68× |
-| asteval | 5.91 | 0.84× |
+Batch is a capability difference, not just a speed one: only py_matheval ships a batch API (`evaluate_batch` — one crossing into Rust for the whole run, gas renewed per expression). The other libraries have no batch API, so their best available batch is a Python loop over prebuilt artifacts — that loop is charged to them as part of using them, exactly as py_matheval's batch call is charged to it.
+
+| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) |
+|---|---|---|---|
+| py_matheval | 1.67 | 22.08 | 2.85 |
+| eval | 0.12 | 0.69 | 0.20 |
+| simpleeval | 1.77 | 2.79 | 2.37 |
+| asteval | 5.24 | 6.75 | 5.97 |
 
 ## Capability matrix
 
