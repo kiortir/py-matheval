@@ -4,14 +4,15 @@ use crate::vm::vm::run;
 use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
-use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyType};
-use pyo3::{Bound, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymethods};
+use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyString, PyType};
+use pyo3::{Bound, Py, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymethods};
 #[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
 use std::collections::BTreeSet;
 use std::str::FromStr;
+use std::sync::OnceLock;
 use uuid::Uuid;
 
 fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
@@ -129,6 +130,43 @@ fn bind_vars(dict: &Bound<'_, PyDict>, needed: &[VarId]) -> PyResult<Context> {
     Ok(ctx)
 }
 
+/// Bind via the expression's interned key strings (see `key_cache`).
+/// Same observable behavior as `bind_vars`: missing needed keys are left to
+/// the VM's `VariableNotFound`, non-string UUID keys fall back to a scan,
+/// unused dict entries are ignored.
+fn bind_vars_cached<'py>(
+    py: Python<'py>,
+    dict: &Bound<'py, PyDict>,
+    cache: &[(VarId, Py<PyString>)],
+) -> PyResult<Context> {
+    let mut ctx = Context::with_capacity(cache.len());
+    for (vid, key) in cache {
+        let value = match vid {
+            VarId::Name(_) => dict.get_item(key.bind_borrowed(py))?,
+            VarId::Uuid(_) => match dict.get_item(key.bind_borrowed(py))? {
+                Some(v) => Some(v),
+                None => {
+                    let mut found = None;
+                    if let VarId::Uuid(target) = vid {
+                        for (k, v) in dict.iter() {
+                            if matches!(k.extract::<Uuid>(), Ok(u) if u == *target) {
+                                found = Some(v);
+                                break;
+                            }
+                        }
+                    }
+                    found
+                }
+            },
+        };
+        if let Some(value) = value {
+            let value_dec = value_to_decimal(&value, || vid.to_string())?;
+            ctx.vars.insert(vid.clone(), value_dec);
+        }
+    }
+    Ok(ctx)
+}
+
 fn map_vm_error(e: VmError) -> pyo3::PyErr {
     match e {
         VmError::Overflow(msg) => pyo3::exceptions::PyOverflowError::new_err(msg),
@@ -161,6 +199,10 @@ pub struct CompiledExpression {
     pub bytecode: Vec<OpCode>,
     source: Option<String>,
     max_depth: usize,
+    /// Interned Python key strings, built lazily on first `evaluate` with
+    /// vars: `dict.get_item` on a reused `PyString` skips re-hashing and the
+    /// temp-string allocation a fresh `&str` key would pay on every call.
+    key_cache: OnceLock<Vec<(VarId, Py<PyString>)>>,
 }
 
 #[cfg_attr(feature = "stub-gen", gen_stub_pymethods)]
@@ -197,6 +239,7 @@ impl CompiledExpression {
             bytecode,
             source: Some(expression.to_string()),
             max_depth: max_depth as usize,
+            key_cache: OnceLock::new(),
         })
     }
 
@@ -228,6 +271,7 @@ impl CompiledExpression {
             bytecode,
             source: None,
             max_depth: DEFAULT_MAX_DEPTH,
+            key_cache: OnceLock::new(),
         })
     }
 
@@ -270,6 +314,7 @@ impl CompiledExpression {
                 bytecode,
                 source: None,
                 max_depth: DEFAULT_MAX_DEPTH,
+                key_cache: OnceLock::new(),
             })
             .collect())
     }
@@ -374,7 +419,21 @@ impl CompiledExpression {
 
         let needed = used_var_ids(&self.bytecode);
         let ctx = match vars {
-            Some(dict) => bind_vars(&dict, &needed)?,
+            Some(dict) => {
+                let cache = self.key_cache.get_or_init(|| {
+                    needed
+                        .iter()
+                        .map(|vid| {
+                            let name = match vid {
+                                VarId::Name(s) => s.clone(),
+                                VarId::Uuid(u) => u.to_string(),
+                            };
+                            (vid.clone(), PyString::new(py, &name).unbind())
+                        })
+                        .collect()
+                });
+                bind_vars_cached(py, &dict, cache)?
+            }
             None => Context::with_capacity(needed.len()),
         };
 
@@ -479,6 +538,7 @@ pub(crate) fn evaluate_batch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::compile::Compiler;
     use pyo3::types::PyList;
     use pyo3::IntoPyObject;
 
@@ -672,8 +732,38 @@ mod tests {
     }
 
     #[test]
+    fn evaluate_threads_share_key_cache_safely() {
+        // Two threads race the lazy key-cache build while evaluating the
+        // same compiled expression; results must stay correct throughout.
+        Python::initialize();
+        let expr = CompiledExpression {
+            bytecode: Compiler::compile_str("a + 1", 16).unwrap(),
+            source: None,
+            max_depth: 16,
+            key_cache: OnceLock::new(),
+        };
+        std::thread::scope(|s| {
+            for _ in 0..2 {
+                s.spawn(|| {
+                    Python::attach(|py| {
+                        let dict = PyDict::new(py);
+                        dict.set_item("a", 41).unwrap();
+                        for _ in 0..100 {
+                            let got = expr
+                                .evaluate(py, Some(dict.clone()), None)
+                                .unwrap();
+                            assert_eq!(got, Decimal::from(42));
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    #[test]
     fn variables_sorted_unique() {
         let expr = CompiledExpression {
+            key_cache: OnceLock::new(),
             bytecode: vec![
                 OpCode::LoadVar(VarId::Name("b".to_string())),
                 OpCode::PushConst(Decimal::from(1)),
@@ -700,6 +790,7 @@ mod tests {
     #[test]
     fn variables_empty() {
         let expr = CompiledExpression {
+            key_cache: OnceLock::new(),
             bytecode: vec![OpCode::PushConst(Decimal::from(2))],
             source: None,
             max_depth: DEFAULT_MAX_DEPTH,
