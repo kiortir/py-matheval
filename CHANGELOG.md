@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiled, 6-thread, batch1000, batch-over-6-threads and
   shared-context batch1000 usage patterns across all four libraries.
 
+### Changed
+
+- `and` / `or` now short-circuit: the right-hand side is evaluated only
+  when the left-hand side does not already decide the outcome (`0 and
+  1/0` is `0`, `1 or 1/0` is `1`). Results keep the historical normalized
+  `Decimal` 1/0 values. Compilation reuses the ternary jump pattern — no
+  new opcodes — so bytecode JSON shapes for `and` / `or` expressions
+  change; previously serialized expressions keep deserializing (the
+  eager `And` / `Or` opcodes remain valid for deserialization).
+
 ### Fixed
 
 - `evaluate_batch()` no longer pays quadratic cost when the batch's

@@ -103,7 +103,7 @@ Verified against the installed versions; "—" = absent.
 | Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
 | Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
 | Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
-| Short-circuit logic `and` / `or` / `not` | ⚠️ (`and`/`or` eager — both operands evaluated) | ✓ | ✓ | ✓ |
+| Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
 | Variables | `vars` dict | globals dict | `names` dict | symtable |
 | Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
