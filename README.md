@@ -169,7 +169,7 @@ once the budget is spent:
 
 | Operation | Cost |
 |---|---|
-| Push const, load var, jumps, comparisons, logic, `not`, `neg` | 1 |
+| Push const, load var, jumps, comparisons, `not`, `neg` | 1 |
 | `+` `-` `*` `/` `//` `%` and function calls | 3 |
 | `^` | `1 + ⌈|exponent|⌉` |
 
@@ -187,20 +187,20 @@ at construction time — before any evaluation.
 ## Performance
 
 Constant subexpressions fold at compile time, so compiled expressions
-evaluate in ~0.30 µs regardless of size; one-off evaluation (full parse
+evaluate in ~0.3 µs regardless of size; one-off evaluation (full parse
 per call) is fast too. Full methodology, all scenarios and the capability
 matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.42        | 5.21 | 7.52       | 18.63   |
-| compiled arithmetic       | 0.30        | 0.08 | 1.42       | 3.78    |
-| function calls (compiled) | 1.29        | 0.18 | 3.89       | 8.40    |
-| compiled pricing          | 1.65        | 0.12 | 1.70       | 4.92    |
-| threaded ×6 (eff. µs/op)  | 19.00       | 0.65 | 2.44       | 5.90    |
-| batch of 1000 (µs/expr)   | 2.60        | 0.18 | 2.10       | 5.40    |
-| threaded batch ×6 (µs/expr) | 3.40      | 0.79 | 3.03       | 6.50   |
-| batch of 1000, shared ctx (µs/expr) | 0.70 | 0.14 | 2.61    | 6.93    |
+| one-off arithmetic        | 1.36        | 5.25 | 7.23       | 18.28   |
+| compiled arithmetic       | 0.28        | 0.08 | 1.40       | 3.76    |
+| function calls (compiled) | 1.26        | 0.18 | 3.98       | 8.65    |
+| compiled pricing          | 1.60        | 0.13 | 1.77       | 5.05    |
+| threaded ×6 (eff. µs/op)  | 18.97       | 0.71 | 2.62       | 6.21    |
+| batch of 1000 (µs/expr)   | 2.73        | 0.19 | 2.26       | 5.64    |
+| threaded batch ×6 (µs/expr) | 3.87      | 0.93 | 3.40       | 7.02   |
+| batch of 1000, shared ctx (µs/expr) | 0.74 | 0.14 | 2.86    | 7.27    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -233,8 +233,8 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.70 µs/expr, about 3.7× faster than simpleeval's
-batch loop over the same shared context (2.61 µs/expr). For
+variable context runs at 0.74 µs/expr, about 3.9× faster than simpleeval's
+batch loop over the same shared context (2.86 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 

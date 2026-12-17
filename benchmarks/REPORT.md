@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.42 | 0.30 | 5.21 | **0.08** | 7.52 | 1.42 | 18.63 | 3.78 |
-| arith_vars | 2.23 | 0.93 | 5.20 | **0.12** | 6.98 | 1.32 | 19.56 | 4.42 |
-| funcs | 3.59 | 1.29 | 11.48 | **0.18** | 16.35 | 3.89 | 36.37 | 8.40 |
-| power | 0.89 | 0.29 | 3.49 | **0.07** | 4.07 | 0.54 | 9.15 | 1.76 |
-| cond | 2.33 | 0.53 | 6.75 | **0.10** | 8.13 | 1.09 | 20.39 | 3.59 |
-| logic | 2.37 | 0.82 | 9.01 | **0.10** | 10.65 | 1.70 | 27.79 | 4.93 |
-| chain60 | 10.68 | 0.30 | 28.49 | **0.08** | 87.83 | 38.39 | 183.74 | 50.98 |
-| deep100 | 29.71 | 0.29 | 101.08 | **0.07** | 217.42 | 74.97 | 376.52 | 86.25 |
-| frac | 5.53 | 3.38 | 7.62 | **0.14** | 10.72 | 2.27 | 30.80 | 6.80 |
-| pricing | 3.52 | 1.65 | 7.73 | **0.12** | 10.19 | 1.70 | 24.08 | 4.92 |
-| tiered | 3.37 | 0.54 | 14.09 | **0.12** | 17.19 | 2.41 | 39.79 | 6.36 |
-| scoring | 4.14 | 1.96 | 10.13 | **0.29** | 13.46 | 2.89 | 30.18 | 6.52 |
-| validation | 2.35 | 0.82 | 8.02 | **0.11** | 9.14 | 1.55 | 22.32 | 4.89 |
+| arith | 1.36 | 0.28 | 5.25 | **0.08** | 7.23 | 1.40 | 18.28 | 3.76 |
+| arith_vars | 2.17 | 0.87 | 5.21 | **0.13** | 7.12 | 1.35 | 19.75 | 4.47 |
+| funcs | 3.58 | 1.26 | 12.12 | **0.18** | 16.44 | 3.98 | 38.03 | 8.65 |
+| power | 0.86 | 0.27 | 3.65 | **0.07** | 4.27 | 0.56 | 9.63 | 1.81 |
+| cond | 2.46 | 0.52 | 6.86 | **0.10** | 8.21 | 1.12 | 21.82 | 3.70 |
+| logic | 3.30 | 0.79 | 9.04 | **0.11** | 10.68 | 1.69 | 27.00 | 4.90 |
+| chain60 | 10.89 | 0.27 | 28.77 | **0.08** | 88.81 | 44.08 | 189.95 | 51.49 |
+| deep100 | 30.10 | 0.27 | 102.34 | **0.08** | 223.04 | 71.39 | 407.10 | 90.73 |
+| frac | 5.69 | 3.46 | 7.71 | **0.16** | 10.82 | 2.30 | 30.90 | 6.99 |
+| pricing | 3.44 | 1.60 | 7.63 | **0.13** | 10.29 | 1.77 | 24.79 | 5.05 |
+| tiered | 3.45 | 0.53 | 14.55 | **0.13** | 17.99 | 2.50 | 40.99 | 6.78 |
+| scoring | 4.24 | 2.00 | 10.32 | **0.30** | 14.02 | 2.97 | 31.14 | 6.87 |
+| validation | 3.19 | 0.84 | 8.29 | **0.12** | 9.65 | 1.53 | 23.51 | 5.10 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.23** |
-| eval | 4.83 |
-| simpleeval | 5.02 |
-| asteval | 14.44 |
+| py_matheval | **1.13** |
+| eval | 4.91 |
+| simpleeval | 5.17 |
+| asteval | 14.85 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,10 +76,10 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **3.97** |
-| eval | 11.08 |
-| simpleeval | 13.60 |
-| asteval | 35.57 |
+| py_matheval | **4.12** |
+| eval | 11.57 |
+| simpleeval | 13.90 |
+| asteval | 37.09 |
 
 ## Throughput patterns
 
@@ -89,10 +89,10 @@ Batch is a capability difference, not just a speed one: only py_matheval ships a
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 1.65 | 19.00 | 2.60 | 3.40 | 0.70 |
-| eval | 0.12 | 0.65 | 0.18 | 0.79 | 0.14 |
-| simpleeval | 1.70 | 2.44 | 2.10 | 3.03 | 2.61 |
-| asteval | 4.92 | 5.90 | 5.40 | 6.50 | 6.93 |
+| py_matheval | 1.60 | 18.97 | 2.73 | 3.87 | 0.74 |
+| eval | 0.13 | 0.71 | 0.19 | 0.93 | 0.14 |
+| simpleeval | 1.77 | 2.62 | 2.26 | 3.40 | 2.86 |
+| asteval | 5.05 | 6.21 | 5.64 | 7.02 | 7.27 |
 
 ## Capability matrix
 
