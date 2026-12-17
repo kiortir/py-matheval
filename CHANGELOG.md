@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The LALRPOP parser is now built once per process instead of on every
+  parse: one-off `evaluate()` and `CompiledExpression` construction no
+  longer recompile the regex lexer (~130 µs) per call. One-off evaluation
+  drops to single-digit microseconds for small expressions; the first
+  parse in a process pays the one-time matcher build.
+
 ## [0.5.0] - 2026-10-07
 
 ### Added

@@ -39,27 +39,27 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 134.72 | 0.35 | 5.10 | 0.08 | 6.90 | 1.43 | 18.25 | 3.77 |
-| arith_vars | 141.47 | 1.36 | 5.28 | 0.12 | 7.03 | 1.40 | 20.17 | 4.51 |
-| funcs | 146.36 | 1.48 | 12.02 | 0.18 | 16.59 | 4.02 | 37.67 | 8.72 |
-| power | 132.81 | 0.34 | 3.69 | 0.08 | 4.13 | 0.59 | 9.68 | 1.84 |
-| cond | 139.66 | 1.25 | 7.09 | 0.10 | 8.34 | 1.13 | 21.43 | 3.79 |
-| logic | 145.85 | 1.24 | 9.33 | 0.10 | 11.37 | 1.65 | 25.61 | 4.73 |
-| chain60 | 143.26 | 0.93 | 28.83 | 0.07 | 78.03 | 34.22 | 174.44 | 43.32 |
-| deep100 | 164.81 | 1.88 | 101.28 | 0.07 | 200.09 | 64.37 | 404.12 | 91.34 |
+| arith | 6.90 | 0.34 | 5.00 | 0.07 | 7.17 | 1.41 | 17.65 | 3.51 |
+| arith_vars | 8.69 | 1.32 | 5.49 | 0.12 | 7.07 | 1.30 | 20.32 | 4.38 |
+| funcs | 12.39 | 1.45 | 11.66 | 0.18 | 16.15 | 3.89 | 37.14 | 8.68 |
+| power | 4.59 | 0.33 | 3.62 | 0.07 | 4.10 | 0.56 | 9.56 | 1.74 |
+| cond | 9.61 | 1.19 | 6.91 | 0.10 | 8.04 | 1.11 | 20.89 | 3.67 |
+| logic | 11.73 | 1.28 | 8.90 | 0.10 | 10.23 | 1.62 | 26.40 | 4.66 |
+| chain60 | 16.48 | 0.94 | 28.37 | 0.08 | 81.07 | 34.03 | 184.97 | 49.61 |
+| deep100 | 36.55 | 1.86 | 101.99 | 0.07 | 204.35 | 61.88 | 416.22 | 98.33 |
 
 Compile time (`arith_vars`), parse only:
 
 | Library | µs/op |
 |---|---|
-| py_matheval | 131.63 |
-| eval | 4.74 |
-| simpleeval | 4.73 |
-| asteval | 13.60 |
+| py_matheval | 7.15 |
+| eval | 4.90 |
+| simpleeval | 5.04 |
+| asteval | 14.42 |
 
 ## Batch throughput
 
-batch1000: 0.192 ms total (0.19 µs/expr) — py_matheval only (compile excluded from timed region)
+batch1000: 0.201 ms total (0.20 µs/expr) — py_matheval only (compile excluded from timed region)
 
 ## Capability matrix
 
