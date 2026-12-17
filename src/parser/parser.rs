@@ -264,3 +264,143 @@ mod tests {
         }
     }
 }
+/// Characterization pins for the lexer, written against the built-in
+/// LALRPOP matcher BEFORE the logos swap (2026-12-17). They must survive
+/// the lexer replacement unchanged — the only sanctioned delta is the
+/// "Expected one of ..." suffix of parse-stage errors (it renders the
+/// internal matcher's raw regex literals today; see ledger ruling).
+#[cfg(test)]
+mod lex_pins {
+    use super::*;
+    use crate::parser::ast::Expr;
+    use rust_decimal::Decimal;
+
+    fn n(v: i64) -> Box<Expr> {
+        Box::new(Expr::Number(Decimal::from(v)))
+    }
+
+    // --- glued minus: `-?\d+...` wins over the binary `-` by longest match ---
+
+    #[test]
+    fn pin_glued_minus_digit_is_lex_error() {
+        let err = to_ast("2-3", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `-3` found at 1:3"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn pin_glued_minus_two_digit_operand() {
+        let err = to_ast("100-50", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `-50` found at 3:6"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn pin_spaced_subtraction_ok() {
+        assert_eq!(
+            to_ast("2 - 3", 1024).unwrap(),
+            Expr::Sub(n(2), n(3))
+        );
+    }
+
+    #[test]
+    fn pin_minus_minus_number_parses() {
+        assert_eq!(to_ast("1--1", 1024).unwrap(), Expr::Sub(n(1), n(-1)));
+    }
+
+    #[test]
+    fn pin_double_minus_chain() {
+        assert_eq!(
+            to_ast("3--4--5", 1024).unwrap(),
+            Expr::Sub(Box::new(Expr::Sub(n(3), n(-4))), n(-5))
+        );
+    }
+
+    #[test]
+    fn pin_leading_minus_glues_into_number() {
+        assert_eq!(to_ast("-1", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
+        assert_eq!(to_ast("(-1)", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
+        assert_eq!(
+            to_ast("min(1,-2)", 1024).unwrap(),
+            Expr::Call(
+                "min".to_string(),
+                vec![Expr::Number(Decimal::from(1)), Expr::Number(Decimal::from(-2))]
+            )
+        );
+    }
+
+    #[test]
+    fn pin_neg_wrapped_negative_literal() {
+        assert_eq!(
+            to_ast("-(-1)", 1024).unwrap(),
+            Expr::Neg(n(-1))
+        );
+    }
+
+    // `1--1` is Sub(1, Number(-1)) — depth 2, accepted at max_depth=2.
+    #[test]
+    fn pin_minus_minus_depth_is_two() {
+        assert!(to_ast("1--1", 2).is_ok());
+    }
+
+    // --- numbers ---
+
+    #[test]
+    fn pin_scientific_notation() {
+        assert_eq!(to_ast("1e3", 1024).unwrap(), Expr::Number(Decimal::from(1000)));
+        assert_eq!(to_ast("1.5E+2", 1024).unwrap(), Expr::Number(Decimal::from(150)));
+    }
+
+    #[test]
+    fn pin_uuid_var() {
+        assert_eq!(
+            to_ast("{550e8400-e29b-41d4-a716-446655440000}", 1024).unwrap(),
+            Expr::Var(crate::parser::ast::VarId::Uuid(
+                "550e8400-e29b-41d4-a716-446655440000".parse().unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn pin_call_no_space() {
+        assert_eq!(
+            to_ast("min(1,2)", 1024).unwrap(),
+            Expr::Call("min".to_string(), vec![Expr::Number(Decimal::from(1)), Expr::Number(Decimal::from(2))])
+        );
+    }
+
+    // --- errors ---
+    // Parse-stage error: prefix + token text are stable; the "Expected one of"
+    // suffix renders the CURRENT matcher's raw regex literals and is expected
+    // to change under the logos swap (token names instead).
+
+    #[test]
+    fn pin_double_star_parse_error_prefix() {
+        let err = to_ast("2 ** 10", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `*` found at 3:4\nExpected one of "),
+            "{err}"
+        );
+    }
+
+    // Tokenization-stage errors: exact, stable strings.
+
+    #[test]
+    fn pin_invalid_token_trailing_number() {
+        assert_eq!(to_ast("1.2.3", 1024).unwrap_err(), "Parse error: Invalid token at 3");
+    }
+
+    #[test]
+    fn pin_invalid_token_dollar() {
+        assert_eq!(to_ast("$", 1024).unwrap_err(), "Parse error: Invalid token at 0");
+    }
+
+    #[test]
+    fn pin_invalid_token_single_eq() {
+        assert_eq!(to_ast("=", 1024).unwrap_err(), "Parse error: Invalid token at 0");
+    }
+}
