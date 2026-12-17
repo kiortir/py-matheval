@@ -210,13 +210,13 @@ def _compiled_builders(sc: Scenario) -> dict[str, Callable[[], Callable[[], obje
 
 # --- compile-only row: time to parse/compile once (no evaluation) ---
 
-def build_compile(sc: Scenario) -> dict[str, Callable[[], object] | None] | None:
-    """Builders timing parse/compile alone for the compile row. None = no row."""
+def build_compile(sc: Scenario) -> dict[str, Callable[[], object]]:
+    """Builders timing parse/compile alone for the compile row."""
     shared = sc.shared
     builders: dict[str, Callable[[], object]] = {}
 
-    if sc.id == "arith_vars":  # flagship compile scenario
-        builders["py_matheval"] = lambda: CompiledExpression(sc.py_matheval_expr)
+    builders["py_matheval"] = lambda: CompiledExpression(sc.py_matheval_expr,
+                                                         max_depth=sc.max_depth)
 
     builders["eval"] = lambda: compile(shared, "<bench>", "eval")
 
