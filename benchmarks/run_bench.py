@@ -236,26 +236,29 @@ def _matches(got: object, expected: float) -> bool:
     return abs(float(got) - expected) <= 1e-9 * max(1.0, abs(expected))
 
 
+def verify_sc(sc: Scenario, oneoff: dict[str, Callable[[], object] | None],
+              compiled: dict[str, Callable[[], object] | None]) -> list[str]:
+    """Mismatch messages for one scenario across every mode."""
+    modes = [(f"{lib} one-off", oneoff[lib]) for lib in LIBS]
+    modes += [(f"{lib} compiled", compiled[lib]) for lib in LIBS if compiled[lib] is not None]
+    mismatches: list[str] = []
+    for mode, fn in modes:
+        if fn is None:
+            continue
+        try:
+            got = fn()
+        except Exception as exc:  # noqa: BLE001 - report, do not hide
+            mismatches.append(f"{sc.id} [{mode}]: raised {type(exc).__name__}: {exc}")
+            continue
+        if not _matches(got, sc.expected):
+            mismatches.append(f"{sc.id} [{mode}]: got {got!r}, expected {sc.expected!r}")
+    return mismatches
+
+
 def verify_all() -> list[str]:
     """Verify every mode of every scenario against its expected value."""
-    mismatches: list[str] = []
-    for sc in SCENARIOS:
-        modes: list[tuple[str, Callable[[], object] | None]] = []
-        oneoff = build_oneoff(sc)
-        compiled = build_compiled(sc)
-        modes += [(f"{lib} one-off", oneoff[lib]) for lib in LIBS]
-        modes += [(f"{lib} compiled", compiled[lib]) for lib in LIBS if compiled[lib] is not None]
-        for mode, fn in modes:
-            if fn is None:
-                continue
-            try:
-                got = fn()
-            except Exception as exc:  # noqa: BLE001 - report, do not hide
-                mismatches.append(f"{sc.id} [{mode}]: raised {type(exc).__name__}: {exc}")
-                continue
-            if not _matches(got, sc.expected):
-                mismatches.append(f"{sc.id} [{mode}]: got {got!r}, expected {sc.expected!r}")
-    return mismatches
+    return [m for sc in SCENARIOS
+            for m in verify_sc(sc, build_oneoff(sc), build_compiled(sc))]
 
 
 # --- timing engine ---
@@ -281,16 +284,16 @@ def time_callable(fn: Callable[[], object]) -> float:
 
 def run_all() -> list[Row]:
     """Verify first, then time every scenario x mode plus the compile row."""
-    mismatches = verify_all()
+    built = [(sc, build_oneoff(sc), build_compiled(sc)) for sc in SCENARIOS]
+    mismatches = [m for sc, oneoff, compiled in built
+                  for m in verify_sc(sc, oneoff, compiled)]
     if mismatches:
         for m in mismatches:
             print(f"MISMATCH: {m}")
         raise SystemExit("verification failed - refusing to time incorrect adapters")
 
     rows: list[Row] = []
-    for sc in SCENARIOS:
-        oneoff = build_oneoff(sc)
-        compiled = build_compiled(sc)
+    for sc, oneoff, compiled in built:
         for lib in LIBS:
             fn = oneoff[lib]
             rows.append(Row(sc.id, lib, "one-off", None if fn is None else time_callable(fn)))
