@@ -182,33 +182,37 @@ at construction time — before any evaluation.
 ## Performance
 
 Constant subexpressions fold at compile time, so compiled expressions
-evaluate in ~0.27 µs regardless of size; one-off evaluation (full parse
+evaluate in ~0.30 µs regardless of size; one-off evaluation (full parse
 per call) is fast too. Full methodology, all scenarios and the capability
 matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.39        | 5.43 | 7.51       | 18.78   |
-| compiled arithmetic       | 0.27        | 0.08 | 1.45       | 3.83    |
-| function calls (compiled) | 1.18        | 0.17 | 3.79       | 8.30    |
-| compiled pricing          | 1.55        | 0.13 | 1.82       | 4.94    |
-| threaded ×6 (eff. µs/op)  | 20.87       | 0.65 | 2.48       | 6.06    |
-| batch of 1000 (µs/expr)   | 2.71        | 0.18 | 2.16       | 5.53    |
-| threaded batch ×6 (µs/expr) | 3.42      | 0.79 | 2.99       | 6.58   |
-| batch of 1000, shared ctx (µs/expr) | 0.59 | 0.12 | 2.72    | 6.95    |
+| one-off arithmetic        | 1.42        | 5.21 | 7.52       | 18.63   |
+| compiled arithmetic       | 0.30        | 0.08 | 1.42       | 3.78    |
+| function calls (compiled) | 1.29        | 0.18 | 3.89       | 8.40    |
+| compiled pricing          | 1.65        | 0.12 | 1.70       | 4.92    |
+| threaded ×6 (eff. µs/op)  | 19.00       | 0.65 | 2.44       | 5.90    |
+| batch of 1000 (µs/expr)   | 2.60        | 0.18 | 2.10       | 5.40    |
+| threaded batch ×6 (µs/expr) | 3.40      | 0.79 | 3.03       | 6.50   |
+| batch of 1000, shared ctx (µs/expr) | 0.70 | 0.14 | 2.61    | 6.93    |
 
 Three patterns worth reading out of these numbers:
 
 - Threads do not help per-call evaluation: splitting 1000 pricing calls
   over 6 worker threads slows every library down — per-call hand-off and
   the GIL detach dominate µs-scale work.
-- Batching is where the GIL release pays off, and it is a capability
-  difference: one `evaluate_batch` call evaluates 1000 distinct
+- Batching is a capability difference, and it is where the GIL release
+  can pay off: one `evaluate_batch` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
-  batch is a plain Python loop over prebuilt expressions.
-- Splitting a batch over threads does not help either — each chunk still
-  converts its variables to `Decimal` while holding the GIL, so the
-  boundary work serializes.
+  batch is a plain Python loop over prebuilt expressions. The speed
+  payoff depends on the variable pattern — with a small shared context
+  py_matheval pulls clearly ahead (batch1000 shared); with private
+  per-expression variables it does not.
+- Splitting a batch over threads does not help either — py_matheval still
+  converts its chunk's variables to `Decimal` while holding the GIL, and
+  the other libraries serialize on their GIL-held Python loops, so the
+  boundary work serializes for everyone.
 
 ### When to reach for py_matheval
 
@@ -219,10 +223,10 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-4-name context runs at 0.59 µs/expr, about 4.6× faster than simpleeval's
-best batch loop (2.72 µs/expr). For float-tolerant workloads the
-float-based alternatives are fine — py_matheval is the exact-and-bounded
-one.
+variable context runs at 0.70 µs/expr, about 3.7× faster than simpleeval's
+batch loop over the same shared context (2.61 µs/expr). For
+float-tolerant workloads the float-based alternatives are fine —
+py_matheval is the exact-and-bounded one.
 
 ## Local development
 

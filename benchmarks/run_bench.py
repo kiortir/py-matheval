@@ -6,7 +6,7 @@ Usage:
     .venv/bin/python benchmarks/run_bench.py           # verify + time
 
 Correctness gate: every adapter mode is verified against its expected
-value (relative tolerance 1e-9) before any timing happens. A scenario a
+value (relative tolerance 1e-9) before its section is timed. A scenario a
 library cannot run is a dash ("—"), never excluded from the scenario set.
 """
 
@@ -598,9 +598,17 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
     starts = [0] + bounds[:-1]
     chunk_ces = [batch_ces[s:e] for s, e in zip(starts, bounds)]
     chunk_codes = [codes[s:e] for s, e in zip(starts, bounds)]
-    chunk_pairs = [list(zip(batch_exprs[s:e], se_parsed[s:e]))
-                   for s, e in zip(starts, bounds)]
-    chunk_nodes = [ae_nodes[s:e] for s, e in zip(starts, bounds)]
+    # SimpleEval and asteval Interpreter mutate per-eval state (parsed expr,
+    # error list) — give every thread its own prebuilt instance, OUTSIDE the
+    # timed region.
+    chunk_se = [SimpleEval(names=dict(all_vars)) for _ in range(n_threads)]
+    chunk_pairs = [[(p, se_i.parse(p)) for p in batch_exprs[s:e]]
+                   for se_i, (s, e) in zip(chunk_se, zip(starts, bounds))]
+    chunk_interp = [asteval.Interpreter() for _ in range(n_threads)]
+    for interp_i in chunk_interp:
+        interp_i.symtable.update(all_vars)
+    chunk_nodes = [[interp_i.parse(p) for p in batch_exprs[s:e]]
+                   for interp_i, (s, e) in zip(chunk_interp, zip(starts, bounds))]
 
     bx6_workers = {
         "py_matheval": [(lambda cc=cc: math.fsum([float(r) for r in
@@ -608,11 +616,11 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
                         for cc in chunk_ces],
         "eval": [(lambda cc=cc: math.fsum([eval(c, batch_globals) for c in cc]))  # noqa: S307
                  for cc in chunk_codes],
-        "simpleeval": [(lambda cp=cp: math.fsum([se.eval(p, previously_parsed=pp)
-                                                 for p, pp in cp]))
-                       for cp in chunk_pairs],
-        "asteval": [(lambda cn=cn: math.fsum([interp.eval(nd) for nd in cn]))
-                    for cn in chunk_nodes],
+        "simpleeval": [(lambda se_i=se_i, cp=cp: math.fsum([se_i.eval(p, previously_parsed=pp)
+                                                            for p, pp in cp]))
+                       for se_i, cp in zip(chunk_se, chunk_pairs)],
+        "asteval": [(lambda interp_i=interp_i, cn=cn: math.fsum([interp_i.eval(nd) for nd in cn]))
+                    for interp_i, cn in zip(chunk_interp, chunk_nodes)],
     }
     for lib, workers in bx6_workers.items():
         got = _run_pool(f"{lib} batch×6", workers)
@@ -629,12 +637,14 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
                              "µs/expr outside the plausible 0.01–50 band")
         bx6_us[lib] = per_expr
 
-    # --- batch1000 shared: same shape, one shared 4-name context ---
+    # --- batch1000 shared: same shape, one shared variable context ---
     # The rule-engine pattern: many distinct rules against one small shared
-    # variable context (distinctness moves inline). The batch converts each
-    # of the four names once and reuses it across the whole run.
-    shared_vars: dict[str, float] = {"price": 10.0, "qty": 3, "disc": 0.15, "tax": 0.2}
-    shared_exprs = [f"price * qty * (1 - disc) * (1 + tax) + {i} * 0.001"
+    # variable context (distinctness moves inline into a `unit` VARIABLE, so
+    # no library gets a constant-folding advantage). The batch converts each
+    # name once and reuses it across the whole run.
+    shared_vars: dict[str, float] = {"price": 10.0, "qty": 3, "disc": 0.15,
+                                     "tax": 0.2, "unit": 1.0}
+    shared_exprs = [f"price * qty * (1 - disc) * (1 + tax) + {i} * unit"
                     for i in range(1000)]
 
     shared_ref = evaluate_batch([CompiledExpression(p) for p in shared_exprs], vars=shared_vars)
@@ -673,28 +683,30 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
                              "µs/expr outside the plausible 0.01–50 band")
         shared_us[lib] = per_expr
 
-    # --- one section, four pattern columns (no bold: different patterns/units) ---
+    # --- one section, five pattern columns (no bold: different patterns/units) ---
     out = ["## Throughput patterns", "",
-           "Four usage patterns side by side. **compiled** repeats one fixed pricing "
-           "expression in a tight loop (µs/op, from the timing table above). **threaded** "
-           "splits 1000 evaluations of that expression over 6 worker threads in compiled "
-           "mode; effective µs/op includes thread submit/join and aggregation, and at this "
-           "µs-scale work unit is dominated by per-call GIL hand-off — it measures threaded "
-           "overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* "
-           "pricing-shape expressions (same formula, per-index constants and names), all "
-           "precompiled outside the timed region, reported as µs/expr — a different unit "
-           "and workload from the first two columns. **batch1000 shared** keeps the same "
-           "1000 distinct expressions but takes variables from one shared 4-name context "
-           "(distinctness moves inline) — the rule-engine shape: each distinct name is "
-           "converted to `Decimal` once per call and reused across the whole batch, so a "
-           "small reused context sits at the batch API's fast end and the private-vars "
-           "batch1000 column is its worst case. **batch ×6** splits the same 1000 "
-           "expressions over 6 threads with one batch call per thread — the pattern where "
-           "releasing the GIL across chunks could pay off (effective µs/expr, same unit as "
-           "batch1000). Measured here it does not: each thread's `evaluate_batch` call still "
-           "converts its chunk's variable values into `Decimal` on the GIL before releasing "
-           "it, so the boundary work serializes and the chunked row lands at or above the "
-           "serial batch1000 number.", "",
+           "Five usage patterns side by side, in column order. **compiled** repeats one "
+           "fixed pricing expression in a tight loop (µs/op, from the timing table above). "
+           "**threaded ×6** splits 1000 evaluations of that expression over 6 worker "
+           "threads in compiled mode; effective µs/op includes thread submit/join and "
+           "aggregation, and at this µs-scale work unit is dominated by per-call GIL "
+           "hand-off — it measures threaded overhead, not parallel scaling. **batch1000** "
+           "evaluates 1000 *distinct* pricing-shape expressions (same formula, per-index "
+           "constants and names), all precompiled outside the timed region, reported as "
+           "µs/expr — a different unit and workload from the first two columns. **batch "
+           "×6** splits those same 1000 expressions over 6 threads with one batch call "
+           "per thread — the pattern where releasing the GIL across chunks could pay off "
+           "(effective µs/expr, same unit as batch1000). Measured here it does not: each "
+           "thread's `evaluate_batch` call still converts its chunk's variable values "
+           "into `Decimal` on the GIL before releasing it, so the boundary work "
+           "serializes and the chunked row lands at or above the serial batch1000 "
+           "number. **batch1000 shared** runs the same pricing shape with distinctness "
+           "moved inline (a `unit` multiplier variable, not a literal — no library gets "
+           "a folding advantage) and all variables taken from one shared context — the "
+           "rule-engine pattern: each distinct name is converted to `Decimal` once per "
+           "call and reused across the whole batch, so a small reused context sits at "
+           "the batch API's fast end and the private-vars batch1000 column is its worst "
+           "case.", "",
            "Batch is a capability difference, not just a speed one: only py_matheval ships "
            "a batch API (`evaluate_batch` — one crossing into Rust for the whole run, gas "
            "renewed per expression). The other libraries have no batch API, so their best "
@@ -854,7 +866,7 @@ def render_markdown(rows: list[Row], hetero_md: str,
     out.append("- Timing: stdlib `timeit`; `autorange()` picks the loop count, one warmup repeat "
                "is discarded, then the best (minimum) of 5 repeats is reported, in µs/op.")
     out.append("- Correctness gate: every adapter mode is verified against its expected value "
-               "(relative tolerance 1e-9) before any timing; a mismatch aborts the run.")
+               "(relative tolerance 1e-9) before its section is timed; a mismatch aborts the run.")
     out.append("- Two honest modes per library: **one-off** pays full parse + evaluation on every "
                "call; **compiled/preparsed** parses once outside the timed region so only "
                "evaluation is timed.")
@@ -871,8 +883,8 @@ def render_markdown(rows: list[Row], hetero_md: str,
                "hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
                "expressions, all precompiled outside the timed region (µs/expr — a different "
                "unit from µs/op); batch ×6 splits the same 1000 expressions over 6 threads "
-               "with one batch call per thread (effective µs/expr); batch1000 shared keeps "
-               "the same expressions over one shared 4-name context (the rule-engine "
+               "with one batch call per thread (effective µs/expr); batch1000 shared runs "
+               "the same shape over one shared variable context (the rule-engine "
                "pattern — distinctness inline, each name converted once per call). Batch "
                "is a capability "
                "difference: only py_matheval ships a batch API (`evaluate_batch`); the other "
