@@ -63,6 +63,16 @@ it lands at or above the serial number for every library (py_matheval
 3.49 vs 2.68 µs/expr): each thread still converts its chunk's variables to
 `Decimal` while holding the GIL, so the boundary work serializes.
 
+When to reach for py_matheval: the capability matrix above names the
+boundaries — exact `Decimal` arithmetic, gas and depth limits, a fixed
+function set with no Python object access. `evaluate_batch` adds the
+rule-engine pattern: many expressions evaluated against one shared variable
+context (pricing tables, line items, per-customer rules) at a single Rust
+crossing per batch. Each distinct variable converts to `Decimal` once per
+call, so batches that reuse a small context run at the batch API's fast end;
+the union-recipe benchmark above is deliberately its worst case, with every
+expression carrying private variables.
+
 Unlike the float-based competitors, py_matheval computes in exact `Decimal`
 arithmetic with configurable gas and nesting-depth limits — differentiators,
 not just speed. Full methodology, all scenarios and the capability matrix:
