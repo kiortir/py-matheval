@@ -65,24 +65,24 @@ batch1000: 0.192 ms total (0.19 µs/expr) — py_matheval only (compile excluded
 
 Verified against the installed versions; "—" = absent.
 
-| Feature | py_matheval | simpleeval | asteval | eval |
+| Feature | py_matheval | eval | simpleeval | asteval |
 |---|---|---|---|---|
 | Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
 | Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
 | Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
 | Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
-| Variables | `vars` dict | `names` dict | symtable | globals dict |
-| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | user whitelist dict | built-ins + symtable injection | any Python callable |
-| Loops & assignments | — | — | ✓ (`for`, `while`) | — (expression-only; `exec` would) |
+| Variables | `vars` dict | globals dict | `names` dict | symtable |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
 | Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
 | Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
-| Compile once | `CompiledExpression` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` | `compile()` |
-| Serialization | pickle + bytecode JSON | — | — | — (code objects unpicklable on 3.14) |
+| Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
+| Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
 | Batch API | `evaluate_batch` | — | — | — |
 | GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
-| Security model | no Python object access; fixed function set; resource limits | whitelist; no attribute access or imports | symtable-based; unsafe names blocked | none — empty `__builtins__` is escapable |
-| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` | Python traceback |
+| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
 ## Reproducing
 

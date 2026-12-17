@@ -331,7 +331,8 @@ def print_table(rows: list[Row]) -> None:
 REPORT_PATH = Path(__file__).resolve().parent / "REPORT.md"
 
 # Static template; cells verified against the installed library versions
-# (live probes + upstream READMEs). "—" = absent.
+# (live probes + upstream READMEs). "—" = absent. Cell order follows LIBS:
+# (py_matheval, eval, simpleeval, asteval).
 CAPABILITY_MATRIX: list[tuple[str, str, str, str, str]] = [
     ("Operators `+ - * / // %`", "✓", "✓", "✓", "✓"),
     ("Power", "`^` only (`**` unsupported)", "`**`", "`**`", "`**`"),
@@ -340,28 +341,28 @@ CAPABILITY_MATRIX: list[tuple[str, str, str, str, str]] = [
     ("Conditional",
      "`if(c, a, b)` / `c ? a : b` (lazy)",
      "`a if c else b`", "`a if c else b`", "`a if c else b`"),
-    ("Variables", "`vars` dict", "`names` dict", "symtable", "globals dict"),
+    ("Variables", "`vars` dict", "globals dict", "`names` dict", "symtable"),
     ("Function set",
      "fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`)",
-     "user whitelist dict", "built-ins + symtable injection", "any Python callable"),
-    ("Loops & assignments", "—", "—", "✓ (`for`, `while`)", "— (expression-only; `exec` would)"),
+     "any Python callable", "user whitelist dict", "built-ins + symtable injection"),
+    ("Loops & assignments", "—", "— (expression-only; `exec` would)", "—", "✓ (`for`, `while`)"),
     ("Exact Decimal arithmetic", "✓", "— (float)", "— (float)", "— (float)"),
     ("Gas & depth limits", "`gas=`, `max_depth=`", "—", "—", "—"),
-    ("Compile once", "`CompiledExpression`", "`parse()` + `previously_parsed`",
-     "`parse()` + `eval(node)`", "`compile()`"),
-    ("Serialization", "pickle + bytecode JSON", "—", "—", "— (code objects unpicklable on 3.14)"),
+    ("Compile once", "`CompiledExpression`", "`compile()`",
+     "`parse()` + `previously_parsed`", "`parse()` + `eval(node)`"),
+    ("Serialization", "pickle + bytecode JSON", "— (code objects unpicklable on 3.14)", "—", "—"),
     ("Batch API", "`evaluate_batch`", "—", "—", "—"),
     ("GIL released", "✓ (evaluate, evaluate_batch)", "—", "—", "—"),
     ("Security model",
      "no Python object access; fixed function set; resource limits",
+     "none — empty `__builtins__` is escapable",
      "whitelist; no attribute access or imports",
-     "symtable-based; unsafe names blocked",
-     "none — empty `__builtins__` is escapable"),
+     "symtable-based; unsafe names blocked"),
     ("Error reporting",
      "`ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError`",
+     "Python traceback",
      "typed exceptions (`InvalidExpression`, …)",
-     "collected in `interp.err`, returns `None`",
-     "Python traceback"),
+     "collected in `interp.err`, returns `None`"),
 ]
 
 
@@ -469,7 +470,7 @@ def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> s
     out.append("")
     out.append("Verified against the installed versions; \"—\" = absent.")
     out.append("")
-    out.append("| Feature | py_matheval | simpleeval | asteval | eval |")
+    out.append("| Feature | " + " | ".join(LIBS) + " |")
     out.append("|---|---|---|---|---|")
     for feature, *cells in CAPABILITY_MATRIX:
         out.append(f"| {feature} | " + " | ".join(cells) + " |")
