@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `evaluate_batch()` no longer pays quadratic cost when the batch's
+  expressions use many distinct variables. The union of needed names was
+  deduplicated with a linear `Vec::contains` scan and the small-dict
+  binding path probed `needed.contains()` per dict key, so a batch of
+  1,000 pricing-shape expressions over 4,000 distinct names spent
+  ~24 ms per batch in name comparisons before evaluating anything
+  (24.6 µs/expr). Both scans are now hash-set lookups: the same batch
+  runs at ~3.4 µs/expr, and the remaining cost is the one-time binding
+  of the names the expressions genuinely use. Results, error behavior
+  and binding semantics are unchanged (pinned by a new
+  `evaluate_batch_binds_union_across_expressions` Rust test).
+
 ### Changed
 
 - The runtime regex lexer was replaced with a compile-time logos DFA

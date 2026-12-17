@@ -92,9 +92,13 @@ fn used_var_ids(bytecode: &[OpCode]) -> Vec<VarId> {
 fn bind_vars(dict: &Bound<'_, PyDict>, needed: &[VarId]) -> PyResult<Context> {
     let mut ctx = Context::with_capacity(needed.len());
     if dict.len() <= needed.len() {
+        // Hash-set membership keeps this branch linear in `dict.len()`; a
+        // linear scan over `needed` made batches with thousands of distinct
+        // variables quadratic (see `evaluate_batch`'s union dedup).
+        let needed_set: std::collections::HashSet<&VarId> = needed.iter().collect();
         for (key, value) in dict.iter() {
             let varid = key_to_varid(&key)?;
-            if needed.contains(&varid) {
+            if needed_set.contains(&varid) {
                 let value_dec = value_to_decimal(&value, || varid.to_string())?;
                 ctx.vars.insert(varid, value_dec);
             }
@@ -525,11 +529,16 @@ pub(crate) fn evaluate_batch(
     let bytecodes: Vec<&Vec<OpCode>> = expressions.iter().map(|e| &e.bytecode).collect();
 
     // Bind the union of variables used across all expressions; keys that no
-    // expression needs are neither validated nor converted.
+    // expression needs are neither validated nor converted. Hash-set dedup
+    // keeps this linear: a `Vec::contains` scan made the cost per expression
+    // grow with the number of names already accumulated, so a batch of N
+    // distinct-name expressions paid O(N²) name comparisons before any
+    // evaluation started.
     let mut needed: Vec<VarId> = Vec::new();
+    let mut seen: std::collections::HashSet<VarId> = std::collections::HashSet::new();
     for bytecode in &bytecodes {
         for id in used_var_ids(bytecode) {
-            if !needed.contains(&id) {
+            if seen.insert(id.clone()) {
                 needed.push(id);
             }
         }
@@ -623,6 +632,34 @@ mod tests {
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("Variable not found: a"), "got: {err}");
+        });
+    }
+
+    /// Pin `evaluate_batch` union binding: variables used by different
+    /// expressions in one batch all resolve from the shared vars dict
+    /// ([3, 5, 4] = a+b, b+c, c+a with a=1, b=2, c=3).
+    #[test]
+    fn evaluate_batch_binds_union_across_expressions() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut objs: Vec<Py<CompiledExpression>> = Vec::new();
+            let mut exprs: Vec<PyRef<CompiledExpression>> = Vec::new();
+            for src in ["a + b", "b + c", "c + a"] {
+                let compiled = CompiledExpression::new(py, src, None).unwrap();
+                objs.push(Py::new(py, compiled).unwrap());
+            }
+            for obj in &objs {
+                exprs.push(obj.borrow(py));
+            }
+            let dict = PyDict::new(py);
+            dict.set_item("a", 1i64).unwrap();
+            dict.set_item("b", 2i64).unwrap();
+            dict.set_item("c", 3i64).unwrap();
+            let results = evaluate_batch(py, exprs, Some(dict), None).unwrap();
+            assert_eq!(
+                results,
+                vec![Decimal::from(3), Decimal::from(5), Decimal::from(4)]
+            );
         });
     }
 
