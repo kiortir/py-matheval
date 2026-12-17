@@ -461,13 +461,14 @@ def hetero_row() -> str:
 
 
 def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
-    """Throughput patterns section: one table, three usage patterns.
+    """Throughput patterns section: one table, four usage patterns.
 
     compiled — tight loop over one fixed pricing expression (from the timed
     rows, passed in). threaded — 1000 pricing evals over 6 threads, compiled
     mode. batch1000 — 1000 distinct pricing-shape expressions via each
     library's best batch mechanism (py_matheval's native `evaluate_batch`
-    vs a Python loop over prebuilt artifacts for the rest).
+    vs a Python loop over prebuilt artifacts for the rest). batch ×6 — the
+    same 1000 expressions split over 6 threads, one batch call per thread.
     """
     # --- threaded part: 1000 pricing evals over 6 threads, compiled mode ---
     sc = next(s for s in SCENARIOS if s.id == "pricing")
@@ -588,9 +589,47 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
                              "µs/expr outside the plausible 0.01–50 band")
         batch_us[lib] = per_expr
 
-    # --- one section, three pattern columns (no bold: different patterns/units) ---
+    # --- batch ×6: the same 1000 expressions split over 6 threads ---
+    # One batch call per thread (6 crossings total) — the pattern where the
+    # GIL release can pay off. Chunks prebuilt OUTSIDE the timed region.
+    bounds = [sum(counts[:t + 1]) for t in range(n_threads)]
+    starts = [0] + bounds[:-1]
+    chunk_ces = [batch_ces[s:e] for s, e in zip(starts, bounds)]
+    chunk_codes = [codes[s:e] for s, e in zip(starts, bounds)]
+    chunk_pairs = [list(zip(batch_exprs[s:e], se_parsed[s:e]))
+                   for s, e in zip(starts, bounds)]
+    chunk_nodes = [ae_nodes[s:e] for s, e in zip(starts, bounds)]
+
+    bx6_workers = {
+        "py_matheval": [(lambda cc=cc: math.fsum([float(r) for r in
+                                                  evaluate_batch(cc, vars=all_vars)]))
+                        for cc in chunk_ces],
+        "eval": [(lambda cc=cc: math.fsum([eval(c, batch_globals) for c in cc]))  # noqa: S307
+                 for cc in chunk_codes],
+        "simpleeval": [(lambda cp=cp: math.fsum([se.eval(p, previously_parsed=pp)
+                                                 for p, pp in cp]))
+                       for cp in chunk_pairs],
+        "asteval": [(lambda cn=cn: math.fsum([interp.eval(nd) for nd in cn]))
+                    for cn in chunk_nodes],
+    }
+    for lib, workers in bx6_workers.items():
+        got = _run_pool(f"{lib} batch×6", workers)
+        if not _matches(got, batch_expected):
+            raise SystemExit(f"throughput patterns [{lib}] batch×6: got {got!r}, "
+                             f"expected {batch_expected!r}")
+
+    bx6_us: dict[str, float] = {}
+    for lib in LIBS:
+        workers = bx6_workers[lib]
+        per_expr = time_callable(lambda w=workers: _run_pool(f"{lib} batch×6", w)) / 1000.0
+        if not 0.01 <= per_expr <= 50.0:
+            raise SystemExit(f"throughput patterns [{lib}] batch×6: {per_expr:.2f} "
+                             "µs/expr outside the plausible 0.01–50 band")
+        bx6_us[lib] = per_expr
+
+    # --- one section, four pattern columns (no bold: different patterns/units) ---
     out = ["## Throughput patterns", "",
-           "Three usage patterns side by side. **compiled** repeats one fixed pricing "
+           "Four usage patterns side by side. **compiled** repeats one fixed pricing "
            "expression in a tight loop (µs/op, from the timing table above). **threaded** "
            "splits 1000 evaluations of that expression over 6 worker threads in compiled "
            "mode; effective µs/op includes thread submit/join and aggregation, and at this "
@@ -598,18 +637,25 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* "
            "pricing-shape expressions (same formula, per-index constants and names), all "
            "precompiled outside the timed region, reported as µs/expr — a different unit "
-           "and workload from the first two columns.", "",
+           "and workload from the first two columns. **batch ×6** splits the same 1000 "
+           "expressions over 6 threads with one batch call per thread — the pattern where "
+           "releasing the GIL across chunks could pay off (effective µs/expr, same unit as "
+           "batch1000). Measured here it does not: each thread's `evaluate_batch` call still "
+           "converts its chunk's variable values into `Decimal` on the GIL before releasing "
+           "it, so the boundary work serializes and the chunked row lands at or above the "
+           "serial batch1000 number.", "",
            "Batch is a capability difference, not just a speed one: only py_matheval ships "
            "a batch API (`evaluate_batch` — one crossing into Rust for the whole run, gas "
            "renewed per expression). The other libraries have no batch API, so their best "
            "available batch is a Python loop over prebuilt artifacts — that loop is charged "
            "to them as part of using them, exactly as py_matheval's batch call is charged "
            "to it.", "",
-           "| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) |",
-           "|---|---|---|---|"]
+           "| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) |",
+           "|---|---|---|---|---|"]
     for lib in LIBS:
         comp = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib]:.2f}"
-        out.append(f"| {lib} | {comp} | {threaded_us[lib]:.2f} | {batch_us[lib]:.2f} |")
+        out.append(f"| {lib} | {comp} | {threaded_us[lib]:.2f} | {batch_us[lib]:.2f} | "
+                   f"{bx6_us[lib]:.2f} |")
     return "\n".join(out)
 
 
@@ -634,9 +680,9 @@ def _run_pool(label: str, workers: list) -> float:
         t.join()
     for idx, r in enumerate(results):
         if isinstance(r, Exception):
-            raise SystemExit(f"threaded throughput [{label}] worker {idx} died: {r!r}")
+            raise SystemExit(f"throughput patterns [{label}] worker {idx} died: {r!r}")
         if r is None:
-            raise SystemExit(f"threaded throughput [{label}] worker {idx} died "
+            raise SystemExit(f"throughput patterns [{label}] worker {idx} died "
                              "without producing a result")
     return math.fsum(results)
 
@@ -773,9 +819,10 @@ def render_markdown(rows: list[Row], hetero_md: str,
                "wall time per evaluation — at this µs-scale the row measures per-call GIL "
                "hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
                "expressions, all precompiled outside the timed region (µs/expr — a different "
-               "unit from µs/op). Batch is a capability difference: only py_matheval ships a "
-               "batch API (`evaluate_batch`); the other libraries' best batch is a Python "
-               "loop over prebuilt artifacts.")
+               "unit from µs/op); batch ×6 splits the same 1000 expressions over 6 threads "
+               "with one batch call per thread (effective µs/expr). Batch is a capability "
+               "difference: only py_matheval ships a batch API (`evaluate_batch`); the other "
+               "libraries' best batch is a Python loop over prebuilt artifacts.")
     out.append("")
     out.append("## Semantics note")
     out.append("")
