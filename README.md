@@ -1,7 +1,12 @@
 # py_matheval
 
-Math expression evaluator for Python with exact `Decimal` arithmetic, gas
-metering and nesting-depth limits — powered by Rust.
+[![PyPI](https://img.shields.io/pypi/v/py_matheval)](https://pypi.org/project/py-matheval/)
+[![CI](https://github.com/kiortir/py-matheval/actions/workflows/CI.yml/badge.svg)](https://github.com/kiortir/py-matheval/actions)
+[![Python](https://img.shields.io/pypi/pyversions/py_matheval)](https://pypi.org/project/py-matheval/)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Safely evaluate untrusted math expressions in Python — exact `Decimal`
+arithmetic, gas metering, and nesting-depth limits, powered by Rust.
 
 ## Features
 
@@ -197,6 +202,11 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 | threaded batch ×6 (µs/expr) | 3.40      | 0.79 | 3.03       | 6.50   |
 | batch of 1000, shared ctx (µs/expr) | 0.70 | 0.14 | 2.61    | 6.93    |
 
+`eval` is faster on raw throughput because it compiles to CPython bytecode
+with no safety layer — no `Decimal` exactness, no gas budget, no depth
+limit, arbitrary object access. The comparison is about capability
+trade-offs, not raw speed.
+
 Three patterns worth reading out of these numbers:
 
 - Threads do not help per-call evaluation: splitting 1000 pricing calls
@@ -228,34 +238,38 @@ batch loop over the same shared context (2.61 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 
-## Local development
+## Comparison
 
-```bash
-# Rust tests — built without the extension-module default feature,
-# because the test binary links libpython instead of deferring to the
-# interpreter's symbols. Point pyo3 at the venv interpreter (same ABI
-# reasoning as the build below) and add its lib dir for runtime lookup.
-LD_LIBRARY_PATH="$("$PWD/.venv/bin/python" -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" \
-    PYO3_PYTHON="$PWD/.venv/bin/python" \
-    cargo test --release --no-default-features
+Capability matrix from the [benchmark report](benchmarks/REPORT.md),
+verified against the installed versions; "—" = absent.
 
-# Build the extension into .venv (needs cargo and uv on PATH).
-# PYO3_PYTHON must point at the venv interpreter: without the pin pyo3
-# resolves PATH python3 (system 3.11) and compiles the .so against the
-# wrong ABI — it segfaults when loaded into the venv's Python 3.14.
-PYO3_PYTHON="$PWD/.venv/bin/python" \
-    PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
-    .venv/bin/maturin develop --uv
+| Feature | py_matheval | eval | simpleeval | asteval |
+|---|---|---|---|---|
+| Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
+| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
+| Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
+| Short-circuit logic `and` / `or` / `not` | ⚠️ (`and`/`or` eager — both operands evaluated) | ✓ | ✓ | ✓ |
+| Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
+| Variables | `vars` dict | globals dict | `names` dict | symtable |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
+| Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
+| Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
+| Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
+| Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
+| Batch API | `evaluate_batch` | — | — | — |
+| GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
+| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
-# Python tests
-.venv/bin/pytest
+`eval` is faster on raw throughput because it compiles to CPython bytecode
+with no safety layer — no `Decimal` exactness, no gas budget, no depth
+limit, arbitrary object access. The comparison is about capability
+trade-offs, not raw speed.
 
-# Regenerate type stubs py_matheval/_lib/__init__.pyi
-cargo run --bin stub_gen --features stub-gen
-```
+## Contributing
 
-`cargo` lives in `~/.cargo/bin` and `uv` in `~/.local/bin` — extend `PATH`
-as shown above before calling `maturin`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development setup, build instructions, and testing.
 
 ## License
 
