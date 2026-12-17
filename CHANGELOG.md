@@ -24,8 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1/0` is `0`, `1 or 1/0` is `1`). Results keep the historical normalized
   `Decimal` 1/0 values. Compilation reuses the ternary jump pattern — no
   new opcodes — so bytecode JSON shapes for `and` / `or` expressions
-  change; previously serialized expressions keep deserializing (the
-  eager `And` / `Or` opcodes remain valid for deserialization).
+  change; bytecode JSON that still contains the eager `And` / `Or`
+  opcodes no longer deserializes.
 
 ### Fixed
 

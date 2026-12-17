@@ -81,9 +81,9 @@ impl Compiler {
 
             Expr::And(a, b) => {
                 // Short-circuit `and`: `a and b` ≡ `a ? (b ? 1 : 0) : 0`.
-                // Same normalized 1/0 result the eager `And` opcode produced,
-                // but `b` is evaluated only when `a` is truthy. Reuses the
-                // ternary jump pattern — no new opcodes.
+                // Same normalized 1/0 result the old eager compilation
+                // produced, but `b` is evaluated only when `a` is truthy.
+                // Reuses the ternary jump pattern.
                 let one = Expr::Number(Decimal::ONE);
                 let zero = Expr::Number(Decimal::ZERO);
                 let b_flag = Expr::Ternary(b.clone(), Box::new(one), Box::new(zero.clone()));
@@ -92,8 +92,8 @@ impl Compiler {
 
             Expr::Or(a, b) => {
                 // Short-circuit `or`: `a or b` ≡ `a ? 1 : (b ? 1 : 0)`.
-                // Same normalized 1/0 result the eager `Or` opcode produced,
-                // but `b` is evaluated only when `a` is falsy.
+                // Same normalized 1/0 result the old eager compilation
+                // produced, but `b` is evaluated only when `a` is falsy.
                 let one = Expr::Number(Decimal::ONE);
                 let zero = Expr::Number(Decimal::ZERO);
                 let b_flag =
@@ -268,7 +268,7 @@ impl Compiler {
             OpCode::Le => Some(if a <= b { Decimal::ONE } else { Decimal::ZERO }),
             OpCode::Gt => Some(if a > b { Decimal::ONE } else { Decimal::ZERO }),
             OpCode::Ge => Some(if a >= b { Decimal::ONE } else { Decimal::ZERO }),
-            _ => return false, // And/Or/Not and control ops never fold (decision 4)
+            _ => return false, // Not and control ops never fold (decision 4)
         };
         match result {
             Some(v) => {
@@ -387,8 +387,8 @@ mod fold_pins {
     fn logic_ops_never_fold() {
         // decision 4: short-circuit semantics stay runtime even on constants.
         // `1 and 1` desugars to `1 ? (1 ? 1 : 0) : 0` — the lazy ternary
-        // jump pattern — so no fold happens and the eager `And` opcode is
-        // never emitted.
+        // jump pattern — so no fold happens and no eager logic opcode
+        // exists anywhere in the emitted stream.
         assert_eq!(
             Compiler::compile_str("1 and 1", 512).unwrap(),
             vec![

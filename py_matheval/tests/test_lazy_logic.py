@@ -42,6 +42,17 @@ class TestLazyOr:
         assert evaluate("0 or 5") == Decimal("1")
 
 
+class TestOldBytecodeCompat:
+    def test_eager_and_or_opcodes_rejected(self):
+        # The eager `And` / `Or` opcodes were removed from the ISA when
+        # and/or became short-circuit; old bytecode JSON carrying them
+        # must raise instead of deserializing into dead instructions.
+        with pytest.raises(ValueError):
+            CompiledExpression.from_bytecode_json('["And"]')
+        with pytest.raises(ValueError):
+            CompiledExpression.from_bytecode_json('["Or"]')
+
+
 class TestMixed:
     def test_guarded_division_idiom(self):
         assert evaluate("x != 0 and 100/x", vars={"x": 4}) == Decimal("1")

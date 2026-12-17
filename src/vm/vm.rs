@@ -137,30 +137,6 @@ pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decim
                 ip += 1;
             }
 
-            OpCode::And => {
-                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
-                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
-                let result = if a != Decimal::ZERO && b != Decimal::ZERO {
-                    Decimal::ONE
-                } else {
-                    Decimal::ZERO
-                };
-                stack.push(result);
-                ip += 1;
-            }
-
-            OpCode::Or => {
-                let b = stack.pop().ok_or(VmError::StackUnderflow)?;
-                let a = stack.pop().ok_or(VmError::StackUnderflow)?;
-                let result = if a != Decimal::ZERO || b != Decimal::ZERO {
-                    Decimal::ONE
-                } else {
-                    Decimal::ZERO
-                };
-                stack.push(result);
-                ip += 1;
-            }
-
             OpCode::Not => {
                 let a = stack.pop().ok_or(VmError::StackUnderflow)?;
                 let result = if a == Decimal::ZERO {
@@ -288,6 +264,15 @@ mod tests {
         let bytecode = Compiler::compile_str("2 or nosuchfn(1)", 1024).unwrap();
         let ctx = Context::with_capacity(0);
         assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::ONE);
+    }
+
+    #[test]
+    fn removed_eager_and_or_opcodes_rejected_on_deserialization() {
+        // The eager `And` / `Or` opcodes are gone from the ISA; bytecode
+        // JSON that still contains them must be rejected, not silently
+        // deserialized into dead instructions.
+        assert!(serde_json::from_str::<Vec<OpCode>>("[\"And\"]").is_err());
+        assert!(serde_json::from_str::<Vec<OpCode>>("[\"Or\"]").is_err());
     }
 
     #[test]
