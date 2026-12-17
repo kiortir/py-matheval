@@ -21,37 +21,40 @@ metering and nesting-depth limits — powered by Rust.
 - **Lazy conditionals** — the ternary `cond ? a : b` and its functional
   synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
   jump bytecode, no new opcodes).
-- **GIL released** during evaluation, so CPU-bound expressions from multiple
-  Python threads run in parallel.
+- **GIL released** during evaluation — the Rust VM runs outside the GIL, so
+  expressions from multiple Python threads can evaluate concurrently
+  (per-call granularity is dominated by thread hand-off overhead; see
+  [benchmarks/REPORT.md](benchmarks/REPORT.md)).
 
 ## Performance
 
 Constant subexpressions are folded at compile time, so compiled
 py_matheval expressions evaluate in ~0.3 µs regardless of expression size —
-about 5× faster than simpleeval and 13× faster than asteval on arithmetic;
+about 5× faster than simpleeval and 14× faster than asteval on arithmetic;
 Python's `eval` on a precompiled code object stays the raw-speed ceiling.
 One-off evaluation (full parse on every call) is fast too: about 4× faster
-than `eval`, 5× faster than simpleeval and 13× faster than asteval.
+than `eval`, 5× faster than simpleeval and 12× faster than asteval.
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.41        | 5.26 | 7.23       | 18.37   |
-| compiled arithmetic       | 0.27        | 0.08 | 1.42       | 3.53    |
-| function calls (compiled) | 1.25        | 0.17 | 3.74       | 8.13    |
-| compiled pricing          | 1.61        | 0.12 | 1.71       | 4.85    |
-| threaded ×6 (eff. µs/op)  | 18.96       | 0.64 | 2.71       | 6.51    |
+| one-off arithmetic        | 1.39        | 5.13 | 7.27       | 17.29   |
+| compiled arithmetic       | 0.27        | 0.08 | 1.44       | 3.70    |
+| function calls (compiled) | 1.19        | 0.17 | 3.73       | 8.52    |
+| compiled pricing          | 1.58        | 0.12 | 1.70       | 4.98    |
+| threaded ×6 (eff. µs/op)  | 18.72       | 0.65 | 2.49       | 5.91    |
 | batch of 1000 (µs/expr)   | 0.25        | —    | —          | —       |
 
 Realistic business formulas keep the same shape: on the pricing, tiered-tax,
 capped-scoring, validation and fractional-money scenarios one-off py_matheval
 is about 2× faster than `eval`, 3× faster than simpleeval and 7× faster than
 asteval, while precompiled `eval` stays the raw-speed ceiling on these small
-expressions (0.12 µs vs 1.61 µs per compiled pricing evaluation). Threads do
+expressions (0.12 µs vs 1.58 µs per compiled pricing evaluation). Threads do
 not help at this granularity: splitting 1000 pricing evaluations over 6
-worker threads slows every library down (py_matheval: 18.96 µs/op effective,
-0.1× its single-thread speed) — per-call hand-off and the GIL detach dominate
-µs-scale work; py_matheval's GIL release pays off at batch granularity
-instead (`evaluate_batch`: 1000 expressions in one call at 0.25 µs/expr).
+worker threads slows every library down (py_matheval: 18.72 µs/op effective,
+0.08× its single-thread speed) — per-call hand-off and the GIL detach dominate
+µs-scale work. The batch API amortizes per-call costs instead (`evaluate_batch`:
+1000 expressions per call at 0.25 µs/expr); the report does not measure its
+threaded scaling.
 
 Unlike the float-based competitors, py_matheval computes in exact `Decimal`
 arithmetic with configurable gas and nesting-depth limits — differentiators,

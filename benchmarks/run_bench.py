@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import math
+import os
 import platform
 import sys
 from dataclasses import dataclass, field
@@ -446,7 +447,8 @@ def hetero_row() -> str:
            "100 different business expressions (pricing, tiered-threshold, capped scoring "
            "and validation shapes) run **one-off** — every expression is parsed inside the "
            "timed region, the cold-cache reality of rule engines. Setup (name tables, "
-           "interpreters) happens outside it.", "",
+           "interpreters) happens outside it. The timed callable includes the harness's "
+           "`math.fsum` aggregation of the 100 results, charged equally to every library.", "",
            "| Library | µs/expr |", "|---|---|"]
     out += [f"| {lib} | {cell} |" for lib, cell in zip(LIBS, cells)]
     return "\n".join(out)
@@ -464,22 +466,8 @@ def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
     from simpleeval import SimpleEval
     import asteval
 
-    code = compile(sc.shared, "<bench>", "eval")
-
-    def _run_pool(workers: list) -> float:
-        results: list = [None] * len(workers)
-
-        def _work(idx, fn):
-            results[idx] = fn()
-
-        threads = [Thread(target=_work, args=(i, w)) for i, w in enumerate(workers)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        if any(r is None for r in results):
-            raise SystemExit("threaded throughput: a worker died without producing a result")
-        return math.fsum(results)
+    shared = sc.shared
+    code = compile(shared, "<bench>", "eval")
 
     def pm_worker(ce, n):
         acc = Decimal(0)
@@ -493,34 +481,40 @@ def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
             acc += eval(code, g)  # noqa: S307
         return acc
 
-    def se_worker(n):
-        s = SimpleEval(names=dict(vars_map))
-        parsed = s.parse(sc.shared)
+    def se_worker(s, parsed, n):
         acc = 0.0
         for _ in range(n):
-            acc += s.eval(sc.shared, previously_parsed=parsed)
+            acc += s.eval(shared, previously_parsed=parsed)
         return acc
 
-    def ae_worker(n):
-        ip = asteval.Interpreter()
-        ip.symtable.update(vars_map)
-        node = ip.parse(sc.shared)
+    def ae_worker(ip, node, n):
         acc = 0.0
         for _ in range(n):
             acc += ip.eval(node)
         return acc
 
     # Pools prebuilt OUTSIDE the timed region (spec: timed = submit + join).
+    # Every worker owns its prebuilt expression instance, constructed here —
+    # never inside the timed region.
     pm_pool = [(lambda ce=CompiledExpression(expr), n=n: pm_worker(ce, n)) for n in counts]
     eval_pool = [(lambda g={"__builtins__": {}, **vars_map}, n=n: eval_worker(g, n)) for n in counts]
-    se_pool = [(lambda n=n: se_worker(n)) for n in counts]
-    ae_pool = [(lambda n=n: ae_worker(n)) for n in counts]
+    se_pool = []
+    for n in counts:
+        s = SimpleEval(names=dict(vars_map))
+        parsed = s.parse(shared)
+        se_pool.append(lambda s=s, parsed=parsed, n=n: se_worker(s, parsed, n))
+    ae_pool = []
+    for n in counts:
+        ip = asteval.Interpreter()
+        ip.symtable.update(vars_map)
+        node = ip.parse(shared)
+        ae_pool.append(lambda ip=ip, node=node, n=n: ae_worker(ip, node, n))
 
     runners = {
-        "py_matheval": lambda: _run_pool(pm_pool),
-        "eval": lambda: _run_pool(eval_pool),
-        "simpleeval": lambda: _run_pool(se_pool),
-        "asteval": lambda: _run_pool(ae_pool),
+        "py_matheval": lambda: _run_pool("py_matheval", pm_pool),
+        "eval": lambda: _run_pool("eval", eval_pool),
+        "simpleeval": lambda: _run_pool("simpleeval", se_pool),
+        "asteval": lambda: _run_pool("asteval", ae_pool),
     }
     for lib, fn in runners.items():
         got = fn()
@@ -528,17 +522,52 @@ def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
             raise SystemExit(f"threaded throughput [{lib}]: got {got!r}, expected {expected_total!r}")
 
     out = ["## Threaded throughput (6 threads, compiled)", "",
-           "1000 pricing evaluations split across 6 worker threads (one per physical core) "
-           "in **compiled** mode — the realistic server pattern. Each thread gets its own "
-           "prebuilt expression instance; the pool is built outside the timed region and the "
-           "timed region is thread submit + join. Effective µs/op = wall time per evaluation; "
-           "speedup is against the same library's single-thread compiled row above.", "",
-           "| Library | µs/op (effective) | × vs single-thread |", "|---|---|---|"]
+           "1000 pricing evaluations split across 6 worker threads in **compiled** "
+           "mode — the realistic server pattern. Each thread gets its own prebuilt "
+           "expression instance; the pool is built outside the timed region and the "
+           "timed region is thread submit + join. Effective µs/op = wall time per "
+           "evaluation; the ratio is against the same library's single-thread "
+           "compiled `pricing` row above, which times a tight loop without pool "
+           "overhead — so the ratio includes thread submit/join and aggregation "
+           "cost. At this µs-scale work unit the row is dominated by per-call GIL "
+           "hand-off: it measures threaded overhead, not parallel scaling.", "",
+           "| Library | µs/op (effective) | × vs compiled row |", "|---|---|---|"]
     for lib in LIBS:
         us = time_callable(runners[lib]) / total
-        speed = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib] / us:.1f}×"
+        if not 0.01 <= us <= 50.0:
+            raise SystemExit(f"threaded throughput [{lib}]: effective {us:.2f} µs/op "
+                             "outside the plausible 0.01–50 band")
+        speed = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib] / us:.2f}×"
         out.append(f"| {lib} | {us:.2f} | {speed} |")
     return "\n".join(out)
+
+
+def _run_pool(label: str, workers: list) -> float:
+    """Run each worker in its own thread; abort with context if one dies.
+
+    Result slots hold the worker's return value or the exception it raised —
+    a dead worker is a gate failure, never a partial measurement.
+    """
+    results: list = [None] * len(workers)
+
+    def _work(idx, fn):
+        try:
+            results[idx] = fn()
+        except Exception as exc:  # noqa: BLE001 - re-raised with context below
+            results[idx] = exc
+
+    threads = [Thread(target=_work, args=(i, w)) for i, w in enumerate(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    for idx, r in enumerate(results):
+        if isinstance(r, Exception):
+            raise SystemExit(f"threaded throughput [{label}] worker {idx} died: {r!r}")
+        if r is None:
+            raise SystemExit(f"threaded throughput [{label}] worker {idx} died "
+                             "without producing a result")
+    return math.fsum(results)
 
 
 def print_table(rows: list[Row]) -> None:
@@ -609,6 +638,7 @@ def collect_env_lines() -> list[str]:
     return [
         f"- Date: {date.today().isoformat()}",
         f"- Machine: {platform.platform()}, CPU: {cpu}",
+        f"- Logical CPUs: {os.cpu_count()}",
         f"- Python: {platform.python_version()}",
         f"- Libraries: {versions}",
     ]
@@ -637,7 +667,8 @@ def _mode_label(lib: str, mode: str) -> str:
 
 def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
                     threaded_md: str, env_lines: list[str]) -> str:
-    """Render the full REPORT.md from timed rows + batch line + env header."""
+    """Render the full REPORT.md from timed rows + batch line + the two
+    usage-pattern sections (hetero batch, threaded throughput) + env header."""
     by_key = {(r.scenario_id, r.library, r.mode): r for r in rows}
     out: list[str] = []
     out.append("# py_matheval benchmark report")
@@ -669,7 +700,8 @@ def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
     out.append("- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, "
                "compiled mode only; each thread owns a prebuilt expression instance built "
                "outside the timed region; timed region = thread submit + join; effective "
-               "µs/op = wall time per evaluation.")
+               "µs/op = wall time per evaluation. At this µs-scale work unit the row "
+               "measures per-call GIL hand-off overhead rather than parallel scaling.")
     out.append("")
     out.append("## Semantics note")
     out.append("")

@@ -6,6 +6,7 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 
 - Date: 2026-12-17
 - Machine: Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.36, CPU: 12th Gen Intel(R) Core(TM) i5-12400F
+- Logical CPUs: 12
 - Python: 3.14.2
 - Libraries: py_matheval 0.5.0 simpleeval 1.0.8 asteval 1.0.10
 
@@ -16,7 +17,7 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 - Two honest modes per library: **one-off** pays full parse + evaluation on every call; **compiled/preparsed** parses once outside the timed region so only evaluation is timed.
 - Preparsed specifics: asteval's one-off mode parses inline, its preparsed mode reuses `interp.eval(node)` on a prebuilt AST; simpleeval uses `eval(previously_parsed=...)`; `eval` reuses a `compile()` code object; py_matheval reuses a `CompiledExpression`.
 - Heterogeneous batch100: 100 distinct business expressions run one-off — every expression is parsed inside the timed region; setup (name tables, interpreters) stays outside it; reported as µs/expr.
-- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, compiled mode only; each thread owns a prebuilt expression instance built outside the timed region; timed region = thread submit + join; effective µs/op = wall time per evaluation.
+- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, compiled mode only; each thread owns a prebuilt expression instance built outside the timed region; timed region = thread submit + join; effective µs/op = wall time per evaluation. At this µs-scale work unit the row measures per-call GIL hand-off overhead rather than parallel scaling.
 
 ## Semantics note
 
@@ -46,54 +47,54 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.41 | 0.27 | 5.26 | **0.08** | 7.23 | 1.42 | 18.37 | 3.53 |
-| arith_vars | 2.23 | 0.83 | 5.07 | **0.12** | 6.71 | 1.28 | 19.14 | 4.25 |
-| funcs | 3.53 | 1.25 | 11.37 | **0.17** | 15.97 | 3.74 | 36.35 | 8.13 |
-| power | 0.83 | 0.26 | 3.49 | **0.08** | 4.02 | 0.54 | 9.27 | 1.72 |
-| cond | 2.46 | 0.50 | 6.71 | **0.10** | 8.10 | 1.06 | 20.82 | 3.56 |
-| logic | 2.44 | 0.80 | 8.64 | **0.10** | 10.29 | 1.61 | 25.84 | 4.65 |
-| chain60 | 10.20 | 0.26 | 27.27 | **0.07** | 80.39 | 37.10 | 178.76 | 48.75 |
-| deep100 | 28.32 | 0.26 | 99.23 | **0.07** | 200.13 | 68.17 | 391.51 | 86.62 |
-| frac | 5.64 | 3.31 | 7.73 | **0.14** | 10.84 | 2.17 | 29.36 | 6.61 |
-| pricing | 3.57 | 1.61 | 7.33 | **0.12** | 9.88 | 1.71 | 24.34 | 4.85 |
-| tiered | 3.50 | 0.51 | 13.95 | **0.12** | 17.43 | 2.32 | 39.51 | 6.39 |
-| scoring | 4.09 | 1.96 | 9.85 | **0.29** | 13.27 | 2.85 | 29.32 | 6.45 |
-| validation | 2.44 | 0.79 | 7.93 | **0.11** | 9.17 | 1.48 | 22.45 | 4.95 |
+| arith | 1.39 | 0.27 | 5.13 | **0.08** | 7.27 | 1.44 | 17.29 | 3.70 |
+| arith_vars | 2.15 | 0.83 | 5.04 | **0.12** | 6.86 | 1.29 | 19.23 | 4.34 |
+| funcs | 3.48 | 1.19 | 11.42 | **0.17** | 16.20 | 3.73 | 36.46 | 8.52 |
+| power | 0.84 | 0.27 | 3.51 | **0.07** | 4.05 | 0.54 | 9.14 | 1.75 |
+| cond | 2.32 | 0.49 | 6.48 | **0.10** | 7.90 | 1.07 | 20.72 | 3.69 |
+| logic | 2.39 | 0.79 | 8.71 | **0.10** | 10.23 | 1.58 | 26.27 | 4.76 |
+| chain60 | 10.39 | 0.26 | 27.37 | **0.07** | 81.76 | 37.35 | 178.06 | 48.85 |
+| deep100 | 28.14 | 0.26 | 100.18 | **0.07** | 206.03 | 68.41 | 388.94 | 86.85 |
+| frac | 5.61 | 3.34 | 7.47 | **0.14** | 10.52 | 2.12 | 29.36 | 6.76 |
+| pricing | 3.41 | 1.58 | 7.45 | **0.12** | 10.32 | 1.70 | 24.08 | 4.98 |
+| tiered | 3.00 | 0.51 | 13.89 | **0.12** | 17.35 | 2.35 | 39.30 | 6.57 |
+| scoring | 4.10 | 1.95 | 10.00 | **0.28** | 13.44 | 2.87 | 29.62 | 6.59 |
+| validation | 2.35 | 0.81 | 7.96 | **0.11** | 9.15 | 1.46 | 22.66 | 4.89 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.17** |
-| eval | 4.71 |
-| simpleeval | 4.92 |
-| asteval | 14.07 |
+| py_matheval | **1.11** |
+| eval | 4.85 |
+| simpleeval | 4.99 |
+| asteval | 14.38 |
 
 ## Batch throughput
 
-batch1000: 0.255 ms total (0.25 µs/expr) — py_matheval only (compile excluded from timed region)
+batch1000: 0.252 ms total (0.25 µs/expr) — py_matheval only (compile excluded from timed region)
 
 ## Heterogeneous batch (100 distinct expressions)
 
-100 different business expressions (pricing, tiered-threshold, capped scoring and validation shapes) run **one-off** — every expression is parsed inside the timed region, the cold-cache reality of rule engines. Setup (name tables, interpreters) happens outside it.
+100 different business expressions (pricing, tiered-threshold, capped scoring and validation shapes) run **one-off** — every expression is parsed inside the timed region, the cold-cache reality of rule engines. Setup (name tables, interpreters) happens outside it. The timed callable includes the harness's `math.fsum` aggregation of the 100 results, charged equally to every library.
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **3.91** |
-| eval | 11.29 |
-| simpleeval | 13.28 |
-| asteval | 34.91 |
+| py_matheval | **3.82** |
+| eval | 11.06 |
+| simpleeval | 13.76 |
+| asteval | 35.65 |
 
 ## Threaded throughput (6 threads, compiled)
 
-1000 pricing evaluations split across 6 worker threads (one per physical core) in **compiled** mode — the realistic server pattern. Each thread gets its own prebuilt expression instance; the pool is built outside the timed region and the timed region is thread submit + join. Effective µs/op = wall time per evaluation; speedup is against the same library's single-thread compiled row above.
+1000 pricing evaluations split across 6 worker threads in **compiled** mode — the realistic server pattern. Each thread gets its own prebuilt expression instance; the pool is built outside the timed region and the timed region is thread submit + join. Effective µs/op = wall time per evaluation; the ratio is against the same library's single-thread compiled `pricing` row above, which times a tight loop without pool overhead — so the ratio includes thread submit/join and aggregation cost. At this µs-scale work unit the row is dominated by per-call GIL hand-off: it measures threaded overhead, not parallel scaling.
 
-| Library | µs/op (effective) | × vs single-thread |
+| Library | µs/op (effective) | × vs compiled row |
 |---|---|---|
-| py_matheval | 18.96 | 0.1× |
-| eval | 0.64 | 0.2× |
-| simpleeval | 2.71 | 0.6× |
-| asteval | 6.51 | 0.7× |
+| py_matheval | 18.72 | 0.08× |
+| eval | 0.65 | 0.18× |
+| simpleeval | 2.49 | 0.68× |
+| asteval | 5.91 | 0.84× |
 
 ## Capability matrix
 
