@@ -224,10 +224,12 @@ mod tests {
     #[test]
     fn to_ast_is_fast_after_warmup() {
         // Wall-clock gate calibrated for the debug profile (`cargo test`):
-        // red (parser rebuilt per call) ≈ 6.8 s, green (cached) ≈ 0.5 s.
-        // A release-profile red would be ~0.66 s and would pass this gate —
-        // the regression signal assumes a debug run. The threshold sits ≥4×
-        // above the observed green time to stay flake-free under load.
+        // the logos DFA is built at compile time, so there is no per-call
+        // parser construction anymore. Release measures ≈ 0.76 µs/op
+        // (5_000 parses ≈ 4 ms); debug stays well under 100 ms. The 2 s
+        // threshold sits far above the green time to stay flake-free under
+        // load and guards against accidental regressions (e.g. reintroduced
+        // runtime matcher compilation or a slow tokenizer path).
         let start = std::time::Instant::now();
         for _ in 0..5_000 {
             assert!(to_ast("2 * 3 + 7 / 2 - 1", DEFAULT_MAX_DEPTH).is_ok());
@@ -235,7 +237,7 @@ mod tests {
         let elapsed = start.elapsed();
         assert!(
             elapsed < std::time::Duration::from_millis(2_000),
-            "5_000 parses took {elapsed:?}; parser is being rebuilt per call"
+            "5_000 parses took {elapsed:?}; parsing regressed"
         );
     }
 
