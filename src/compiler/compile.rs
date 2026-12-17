@@ -80,15 +80,26 @@ impl Compiler {
             }
 
             Expr::And(a, b) => {
-                Self::emit(a, out);
-                Self::emit(b, out);
-                out.push(OpCode::And);
+                // Short-circuit `and`: `a and b` ≡ `a ? (b ? 1 : 0) : 0`.
+                // Same normalized 1/0 result the eager `And` opcode produced,
+                // but `b` is evaluated only when `a` is truthy. Reuses the
+                // ternary jump pattern — no new opcodes.
+                let one = Expr::Number(Decimal::ONE);
+                let zero = Expr::Number(Decimal::ZERO);
+                let b_flag = Expr::Ternary(b.clone(), Box::new(one), Box::new(zero.clone()));
+                Self::emit_ternary_like(a, &b_flag, &zero, out);
             }
 
             Expr::Or(a, b) => {
-                Self::emit(a, out);
-                Self::emit(b, out);
-                out.push(OpCode::Or);
+                // Short-circuit `or`: `a or b` ≡ `a ? 1 : (b ? 1 : 0)`.
+                // Same normalized 1/0 result the eager `Or` opcode produced,
+                // but `b` is evaluated only when `a` is falsy.
+                let one = Expr::Number(Decimal::ONE);
+                let zero = Expr::Number(Decimal::ZERO);
+                let b_flag =
+                    Expr::Ternary(b.clone(), Box::new(one.clone()), Box::new(zero.clone()));
+                let one_flag = Expr::Number(Decimal::ONE);
+                Self::emit_ternary_like(a, &one_flag, &b_flag, out);
             }
 
             Expr::Not(a) => {
@@ -374,13 +385,22 @@ mod fold_pins {
 
     #[test]
     fn logic_ops_never_fold() {
-        // decision 4: short-circuit semantics stay runtime even on constants
+        // decision 4: short-circuit semantics stay runtime even on constants.
+        // `1 and 1` desugars to `1 ? (1 ? 1 : 0) : 0` — the lazy ternary
+        // jump pattern — so no fold happens and the eager `And` opcode is
+        // never emitted.
         assert_eq!(
             Compiler::compile_str("1 and 1", 512).unwrap(),
             vec![
-                OpCode::PushConst(Decimal::ONE),
-                OpCode::PushConst(Decimal::ONE),
-                OpCode::And
+                OpCode::PushConst(Decimal::ONE),  // cond `1`
+                OpCode::JumpIfFalse(8),           // falsy → outer false: 0
+                OpCode::PushConst(Decimal::ONE),  // inner cond `1`
+                OpCode::JumpIfFalse(6),           // falsy → inner false: 0
+                OpCode::PushConst(Decimal::ONE),  // inner true: 1
+                OpCode::Jump(7),                  // skip inner false
+                OpCode::PushConst(Decimal::ZERO), // inner false: 0
+                OpCode::Jump(9),                  // skip outer false
+                OpCode::PushConst(Decimal::ZERO), // outer false: 0
             ]
         );
     }

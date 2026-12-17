@@ -260,6 +260,66 @@ mod tests {
     use crate::compiler::compile::Compiler;
     use crate::vm::errors::VmError;
 
+    // --- Lazy `and` / `or` (short-circuit) ---
+
+    #[test]
+    fn and_skips_rhs_div_by_zero_when_lhs_falsy() {
+        let bytecode = Compiler::compile_str("0 and 1/0", 1024).unwrap();
+        let ctx = Context::with_capacity(0);
+        assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::ZERO);
+    }
+
+    #[test]
+    fn or_skips_rhs_div_by_zero_when_lhs_truthy() {
+        let bytecode = Compiler::compile_str("1 or 1/0", 1024).unwrap();
+        let ctx = Context::with_capacity(0);
+        assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::ONE);
+    }
+
+    #[test]
+    fn and_skips_unknown_variable_when_lhs_falsy() {
+        let bytecode = Compiler::compile_str("0 and nosuchvar", 1024).unwrap();
+        let ctx = Context::with_capacity(0);
+        assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::ZERO);
+    }
+
+    #[test]
+    fn or_skips_unknown_function_when_lhs_truthy() {
+        let bytecode = Compiler::compile_str("2 or nosuchfn(1)", 1024).unwrap();
+        let ctx = Context::with_capacity(0);
+        assert_eq!(run(&bytecode, &ctx, None).unwrap(), Decimal::ONE);
+    }
+
+    #[test]
+    fn and_or_result_semantics_unchanged() {
+        // Same normalized 1/0 results the eager And/Or opcodes produced;
+        // only *which operands get evaluated* changes, never the value.
+        let cases: [(&str, i64); 13] = [
+            ("0 and 1", 0),
+            ("1 and 1", 1),
+            ("2 and 0", 0),
+            ("2 and 3", 1),
+            ("0 or 0", 0),
+            ("0 or 5", 1),
+            ("5 or 0", 1),
+            ("3 or 4", 1),
+            ("1 > 0 and 2 > 1", 1),
+            ("1 > 0 or 0 > 1", 1),
+            ("0 > 1 and 0 or 1", 1),
+            ("not (1 and 0)", 1),
+            ("not (0 and 0)", 1),
+        ];
+        for (src, expected) in cases {
+            let bytecode = Compiler::compile_str(src, 1024).unwrap();
+            let ctx = Context::with_capacity(0);
+            assert_eq!(
+                run(&bytecode, &ctx, None).unwrap(),
+                Decimal::from(expected),
+                "source: {src}"
+            );
+        }
+    }
+
     #[test]
     fn gas_limit_nine_allows_exact_expression() {
         let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
