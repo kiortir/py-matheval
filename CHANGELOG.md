@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-17
+
+### Changed
+
+- Packaging only: declared the `Programming Language :: Python :: 3.10`
+  – `3.14` classifiers so PyPI and the pyversions badge report supported
+  Python versions. The 0.6.0 upload went out without them (its metadata
+  is immutable on PyPI). No code changes.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
