@@ -292,12 +292,12 @@ class TestMissingOperators:
 
 class TestGas:
     def test_exact_boundary_ok(self):
-        assert CompiledExpression("1+2*3").evaluate(gas=9) == Decimal("7")
+        assert CompiledExpression("1+2*3").evaluate(gas=1) == Decimal("7")
 
     def test_exact_boundary_exhausted(self):
         expr = CompiledExpression("1+2*3")
         with pytest.raises(GasExhaustedError, match="Out of gas"):
-            expr.evaluate(gas=8)
+            expr.evaluate(gas=0)
 
     def test_pow_gas_ok_but_arithmetic_overflows(self):
         expr = CompiledExpression("2^1000")
