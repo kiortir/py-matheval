@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pyo3 = { version = "0.28.2", features = [
-    "extension-module",
     "rust_decimal",
     "uuid",
 ] }
@@ -24,6 +23,8 @@ pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"], optional = tr
 serde_json = "1.0.149"
 
 [features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
 stub-gen = ["dep:pyo3-stub-gen"]
 
 [[bin]]

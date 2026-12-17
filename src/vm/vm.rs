@@ -239,6 +239,50 @@ mod tests {
         assert_eq!(run(&bytecode, &ctx, Some(9)).unwrap(), Decimal::from(7));
     }
 
+    // --- Characterization pins (compiler-optimizations track, Task 1) ---
+
+    #[test]
+    fn gas_pin_one_plus_one_costs_five() {
+        // PushConst(1)=1 + PushConst(1)=1 + Add=3 → 5
+        let bc = vec![
+            OpCode::PushConst(Decimal::ONE),
+            OpCode::PushConst(Decimal::ONE),
+            OpCode::Add,
+        ];
+        assert!(run(&bc, &Context::new(), Some(5)).is_ok());
+        assert!(
+            run(&bc, &Context::new(), Some(4)).is_err(),
+            "gas budget 4 must reject a 5-cost program today"
+        );
+    }
+
+    #[test]
+    fn gas_pin_chain60_costs_237() {
+        // 60 × PushConst(1) + 59 × Add = 60·1 + 59·3 = 237
+        let mut bc: Vec<OpCode> = (0..60).map(|_| OpCode::PushConst(Decimal::ONE)).collect();
+        bc.extend((0..59).map(|_| OpCode::Add));
+        assert!(run(&bc, &Context::new(), Some(237)).is_ok());
+        assert!(
+            run(&bc, &Context::new(), Some(236)).is_err(),
+            "gas budget 236 must reject a 237-cost program today"
+        );
+    }
+
+    #[test]
+    fn div_by_zero_is_runtime_error() {
+        // 1/0 keeps raising at evaluate time (design decision 1: never folded)
+        let bc = vec![
+            OpCode::PushConst(Decimal::ONE),
+            OpCode::PushConst(Decimal::ZERO),
+            OpCode::Div,
+        ];
+        let err = run(&bc, &Context::new(), None).unwrap_err();
+        assert!(
+            matches!(err, VmError::DivisionByZero),
+            "expected DivisionByZero, got: {err:?}"
+        );
+    }
+
     #[test]
     fn gas_limit_eight_stops_expression() {
         let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();

@@ -411,6 +411,118 @@ pub(crate) fn evaluate_batch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pyo3::types::PyList;
+    use pyo3::IntoPyObject;
+
+    // --- Characterization pins (compiler-optimizations track, Task 1) ---
+
+    fn py_keys(py: Python<'_>, key: &Bound<'_, PyAny>) -> VarId {
+        let dict = PyDict::new(py);
+        dict.set_item(key, 0i64).unwrap();
+        let (k, _) = dict.iter().next().unwrap();
+        key_to_varid(&k).unwrap()
+    }
+
+    #[test]
+    fn key_pin_plain_name_stays_name() {
+        Python::initialize();
+        Python::attach(|py| {
+            let key = "a".into_pyobject(py).unwrap().into_any();
+            assert_eq!(py_keys(py, &key), VarId::Name("a".to_string()));
+        });
+    }
+
+    #[test]
+    fn key_pin_bare_uuid_string_becomes_uuid() {
+        Python::initialize();
+        Python::attach(|py| {
+            let u = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+            let key = "550e8400-e29b-41d4-a716-446655440000".into_pyobject(py).unwrap().into_any();
+            assert_eq!(py_keys(py, &key), VarId::Uuid(u));
+        });
+    }
+
+    #[test]
+    fn key_pin_braced_uuid_string_becomes_uuid() {
+        Python::initialize();
+        Python::attach(|py| {
+            let u = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+            let key = "{550e8400-e29b-41d4-a716-446655440000}".into_pyobject(py).unwrap().into_any();
+            assert_eq!(py_keys(py, &key), VarId::Uuid(u));
+        });
+    }
+
+    #[test]
+    fn key_pin_non_string_key_is_type_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item(5i64, 0i64).unwrap();
+            let (k, _) = dict.iter().next().unwrap();
+            let err = key_to_varid(&k).unwrap_err();
+            assert_eq!(err.to_string(), "TypeError: Variable keys must be UUID or str");
+        });
+    }
+
+    #[test]
+    fn value_pin_supported_types_convert() {
+        Python::initialize();
+        Python::attach(|py| {
+            let decimal_cls = py.import("decimal").unwrap().getattr("Decimal").unwrap();
+            let cases: Vec<(Bound<'_, PyAny>, Decimal)> = vec![
+                (
+                    decimal_cls.call1(("3.5",)).unwrap(),
+                    Decimal::new(35, 1),
+                ),
+                (
+                    2i64.into_pyobject(py).unwrap().into_any(),
+                    Decimal::from(2),
+                ),
+                (
+                    0.5f64.into_pyobject(py).unwrap().into_any(),
+                    Decimal::new(5, 1),
+                ),
+                (
+                    "1.5".into_pyobject(py).unwrap().into_any(),
+                    Decimal::new(15, 1),
+                ),
+            ];
+            for (value, expected) in cases {
+                assert_eq!(
+                    value_to_decimal(&value, || "a".to_string()).unwrap(),
+                    expected
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn value_pin_bad_numeric_string_is_value_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            let value = "xx".into_pyobject(py).unwrap().into_any();
+            let err = value_to_decimal(&value, || "a".to_string()).unwrap_err();
+            assert!(
+                err.to_string().starts_with("ValueError: Invalid numeric string for key 'a':"),
+                "got: {err}"
+            );
+        });
+    }
+
+    #[test]
+    fn value_pin_unsupported_type_is_type_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            let value = PyList::empty(py).into_any();
+            let err = value_to_decimal(&value, || "a".to_string()).unwrap_err();
+            assert!(
+                err.to_string().starts_with(
+                    "TypeError: Unsupported value type for key 'a': expected Decimal, int, float or str"
+                ),
+                "got: {err}"
+            );
+        });
+    }
 
     #[test]
     fn variables_sorted_unique() {

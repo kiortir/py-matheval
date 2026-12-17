@@ -192,8 +192,13 @@ at construction time — before any evaluation.
 ## Local development
 
 ```bash
-# Rust tests
-cargo test
+# Rust tests — built without the extension-module default feature,
+# because the test binary links libpython instead of deferring to the
+# interpreter's symbols. Point pyo3 at the venv interpreter (same ABI
+# reasoning as the build below) and add its lib dir for runtime lookup.
+LD_LIBRARY_PATH="$("$PWD/.venv/bin/python" -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" \
+    PYO3_PYTHON="$PWD/.venv/bin/python" \
+    cargo test --release --no-default-features
 
 # Build the extension into .venv (needs cargo and uv on PATH).
 # PYO3_PYTHON must point at the venv interpreter: without the pin pyo3
