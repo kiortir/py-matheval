@@ -361,6 +361,95 @@ def batch_row() -> str:
             f"— py_matheval only (compile excluded from timed region)")
 
 
+def hetero_expressions() -> list[tuple[str, str, dict[str, float]]]:
+    """100 distinct realistic expressions, deterministic (shape = i % 4).
+
+    Yields (py_matheval_expr, shared_expr, vars): pricing, tiered,
+    capped scoring and validation shapes with constants and names varied
+    by index.
+    """
+    out: list[tuple[str, str, dict[str, float]]] = []
+    for i in range(100):
+        n = f"_{i}"
+        shape = i % 4
+        if shape == 0:  # pricing
+            vars_ = {"price" + n: 10.0 + i, "qty" + n: (i % 7) + 1,
+                     "disc" + n: 0.05 + (i % 5) * 0.05, "tax" + n: 0.1 + (i % 3) * 0.05}
+            expr = f"price{n} * qty{n} * (1 - disc{n}) * (1 + tax{n})"
+            out.append((expr, expr, vars_))
+        elif shape == 1:  # tiered threshold
+            vars_ = {"inc" + n: 5000.0 + (i * 997) % 95000}
+            py = (f"inc{n} < 10000 ? 0 : inc{n} < 50000 ? (inc{n} - 10000) * 0.1"
+                  f" : 5000 + (inc{n} - 50000) * 0.2")
+            sh = (f"0 if inc{n} < 10000 else ((inc{n} - 10000) * 0.1 if inc{n} < 50000"
+                  f" else 5000 + (inc{n} - 50000) * 0.2)")
+            out.append((py, sh, vars_))
+        elif shape == 2:  # capped scoring
+            vars_ = {"w1" + n: 0.5 + (i % 3) * 0.1, "raw" + n: 40.0 + (i * 13) % 60,
+                     "cap" + n: 50.0, "w2" + n: 0.3 + (i % 2) * 0.1,
+                     "bonus" + n: (i % 20) + 1}
+            expr = f"round(min(w1{n} * raw{n}, cap{n}) + w2{n} * bonus{n}, 2)"
+            out.append((expr, expr, vars_))
+        else:  # validation rule (blocked flips some results to 0)
+            vars_ = {"age" + n: 18 + i % 50, "min_age" + n: 18,
+                     "income" + n: 2000 + (i * 313) % 8000, "min_income" + n: 3000,
+                     "blocked" + n: 1 if i % 5 == 4 else 0}
+            expr = f"age{n} >= min_age{n} and income{n} >= min_income{n} and not blocked{n}"
+            out.append((expr, expr, vars_))
+    return out
+
+
+def hetero_row() -> str:
+    """Heterogeneous batch100 section: 100 distinct expressions, one-off, µs/expr."""
+    items = hetero_expressions()
+    sh_exprs = [s for _, s, _ in items]
+    all_vars: dict[str, float] = {}
+    for _, _, v in items:
+        all_vars.update(v)
+    globals_list = [{"__builtins__": {}, **FUNCS, **v} for _, _, v in items]
+
+    expected = math.fsum(float(evaluate(p, vars=v)) for p, _, v in items)
+
+    def run_py_matheval() -> float:
+        return math.fsum([evaluate(p, vars=v) for p, _, v in items])
+
+    def run_eval() -> float:
+        return math.fsum([eval(s, g) for s, g in zip(sh_exprs, globals_list)])  # noqa: S307
+
+    from simpleeval import SimpleEval
+
+    se = SimpleEval(names=dict(all_vars), functions=dict(FUNCS))
+
+    def run_simpleeval() -> float:
+        return math.fsum([se.eval(s) for s in sh_exprs])
+
+    import asteval
+
+    interp = asteval.Interpreter()
+    interp.symtable.update(all_vars)
+
+    def run_asteval() -> float:
+        return math.fsum([interp.eval(interp.parse(s)) for s in sh_exprs])
+
+    runners = {"py_matheval": run_py_matheval, "eval": run_eval,
+               "simpleeval": run_simpleeval, "asteval": run_asteval}
+    for lib, fn in runners.items():
+        got = fn()
+        if not _matches(got, expected):
+            raise SystemExit(f"hetero batch100 [{lib}]: got {got!r}, expected {expected!r}")
+
+    per_expr = {lib: time_callable(fn) / 100.0 for lib, fn in runners.items()}
+    cells = _bold_best([_fmt(per_expr[lib]) for lib in LIBS], [per_expr[lib] for lib in LIBS])
+    out = ["## Heterogeneous batch (100 distinct expressions)", "",
+           "100 different business expressions (pricing, tiered-threshold, capped scoring "
+           "and validation shapes) run **one-off** — every expression is parsed inside the "
+           "timed region, the cold-cache reality of rule engines. Setup (name tables, "
+           "interpreters) happens outside it.", "",
+           "| Library | µs/expr |", "|---|---|"]
+    out += [f"| {lib} | {cell} |" for lib, cell in zip(LIBS, cells)]
+    return "\n".join(out)
+
+
 def print_table(rows: list[Row]) -> None:
     print(f"{'scenario':<11} {'library':<12} {'mode':<9} {'µs/op':>10}  note")
     for r in rows:
