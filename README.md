@@ -24,6 +24,25 @@ metering and nesting-depth limits — powered by Rust.
 - **GIL released** during evaluation, so CPU-bound expressions from multiple
   Python threads run in parallel.
 
+## Performance
+
+Compiled py_matheval expressions evaluate in sub-microsecond time — about
+4× faster than simpleeval, 11× faster than asteval; Python's `eval` on a
+precompiled code object stays the raw-speed ceiling. One-off evaluation
+(full parse on every call) is py_matheval's worst case.
+
+| Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
+|---------------------------|------------:|-----:|-----------:|--------:|
+| one-off arithmetic        | 134.72      | 5.10 | 6.90       | 18.25   |
+| compiled arithmetic       | 0.35        | 0.08 | 1.43       | 3.77    |
+| function calls (compiled) | 1.48        | 0.18 | 4.02       | 8.72    |
+| batch of 1000 (µs/expr)   | 0.19        | —    | —          | —       |
+
+Unlike the float-based competitors, py_matheval computes in exact `Decimal`
+arithmetic with configurable gas and nesting-depth limits — differentiators,
+not just speed. Full methodology, all scenarios and the capability matrix:
+[benchmarks/REPORT.md](benchmarks/REPORT.md).
+
 ## Installation
 
 Python 3.10+.
