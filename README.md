@@ -195,8 +195,12 @@ at construction time — before any evaluation.
 # Rust tests
 cargo test
 
-# Build the extension into .venv (needs cargo and uv on PATH)
-PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
+# Build the extension into .venv (needs cargo and uv on PATH).
+# PYO3_PYTHON must point at the venv interpreter: without the pin pyo3
+# resolves PATH python3 (system 3.11) and compiles the .so against the
+# wrong ABI — it segfaults when loaded into the venv's Python 3.14.
+PYO3_PYTHON="$PWD/.venv/bin/python" \
+    PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
     .venv/bin/maturin develop --uv
 
 # Python tests
