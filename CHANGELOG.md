@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `vars` dict are no longer validated or converted, so they may carry
   values of any type; dict keys shorter than 32 characters skip UUID
   parsing. Error behavior for needed variables is unchanged.
+- Constant subexpressions are now folded at compile time, so compiled
+  expressions execute fewer VM operations; constant-only expressions
+  collapse to a single constant and consequently consume less gas
+  (gas charges executed operations). Division by zero stays a runtime
+  error, and exponent folding is capped at integral |exponent| <= 256.
+- Built-in function calls dispatch through a static match over the
+  compile-time function set instead of a hash-table lookup, and call
+  arguments no longer allocate on the heap; `Function not found:`
+  errors keep their exact wording.
 
 ## [0.5.0] - 2026-10-07
 

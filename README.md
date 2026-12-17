@@ -26,18 +26,19 @@ metering and nesting-depth limits — powered by Rust.
 
 ## Performance
 
-Compiled py_matheval expressions evaluate in sub-microsecond time — about
-4× faster than simpleeval, 11× faster than asteval; Python's `eval` on a
-precompiled code object stays the raw-speed ceiling. One-off evaluation
-(full parse on every call) is fast too: about 4× faster than `eval`,
-5× faster than simpleeval and 14× faster than asteval.
+Constant subexpressions are folded at compile time, so compiled
+py_matheval expressions evaluate in ~0.3 µs regardless of expression size —
+about 5× faster than simpleeval and 14× faster than asteval on arithmetic;
+Python's `eval` on a precompiled code object stays the raw-speed ceiling.
+One-off evaluation (full parse on every call) is fast too: about 4× faster
+than `eval`, 5× faster than simpleeval and 13× faster than asteval.
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.29        | 5.00 | 7.06       | 17.49   |
-| compiled arithmetic       | 0.32        | 0.07 | 1.35       | 3.61    |
-| function calls (compiled) | 1.43        | 0.17 | 3.83       | 8.56    |
-| batch of 1000 (µs/expr)   | 0.20        | —    | —          | —       |
+| one-off arithmetic        | 1.48        | 6.18 | 7.03       | 18.64   |
+| compiled arithmetic       | 0.29        | 0.08 | 1.42       | 4.02    |
+| function calls (compiled) | 1.24        | 0.17 | 3.88       | 8.78    |
+| batch of 1000 (µs/expr)   | 0.26        | —    | —          | —       |
 
 Unlike the float-based competitors, py_matheval computes in exact `Decimal`
 arithmetic with configurable gas and nesting-depth limits — differentiators,
