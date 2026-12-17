@@ -1,13 +1,20 @@
 use super::ast::Expr;
 use lalrpop_util::lalrpop_mod;
+use std::sync::OnceLock;
 
 lalrpop_mod!(grammar, "parser/grammar.rs");
 
 pub const DEFAULT_MAX_DEPTH: usize = 15;
 pub const MAX_ALLOWED_DEPTH: usize = 1024;
 
+/// The generated parser is stateless and thread-safe (`parse(&self)`), but its
+/// constructor compiles the terminal regex matcher, which is expensive. Build
+/// it once per process and reuse it for every `to_ast` call.
+static EXPR_PARSER: OnceLock<grammar::ExprParser> = OnceLock::new();
+
 pub fn to_ast(input: &str, max_depth: usize) -> Result<Expr, String> {
-    let expr = grammar::ExprParser::new()
+    let parser = EXPR_PARSER.get_or_init(grammar::ExprParser::new);
+    let expr = parser
         .parse(input)
         .map_err(|e| format!("Parse error: {}", e))?;
     let depth = measure_depth(&expr);
@@ -216,5 +223,34 @@ mod tests {
                 Box::new(Expr::Number(Decimal::from(5)))
             )
         );
+    }
+
+    #[test]
+    fn to_ast_is_fast_after_warmup() {
+        let start = std::time::Instant::now();
+        for _ in 0..5_000 {
+            assert!(to_ast("2 * 3 + 7 / 2 - 1", DEFAULT_MAX_DEPTH).is_ok());
+        }
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(1_000),
+            "5_000 parses took {elapsed:?}; parser is being rebuilt per call"
+        );
+    }
+
+    #[test]
+    fn to_ast_is_thread_safe() {
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    for _ in 0..500 {
+                        assert!(to_ast("min(1, 2) + a * b", DEFAULT_MAX_DEPTH).is_ok());
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
     }
 }
