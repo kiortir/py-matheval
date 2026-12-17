@@ -15,9 +15,10 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass, field
+from timeit import Timer
 from typing import Callable
 
-from py_matheval import CompiledExpression, evaluate
+from py_matheval import CompiledExpression, evaluate, evaluate_batch
 
 LIBS: list[str] = ["py_matheval", "eval", "simpleeval", "asteval"]
 
@@ -253,6 +254,74 @@ def verify_all() -> list[str]:
     return mismatches
 
 
+# --- timing engine ---
+
+@dataclass(frozen=True)
+class Row:
+    scenario_id: str
+    library: str
+    mode: str  # "one-off" | "compiled" (parse once, eval repeatedly) | "compile" (parse alone)
+    us_per_op: float | None
+    note: str = ""
+
+
+def time_callable(fn: Callable[[], object]) -> float:
+    """µs/op per the Global Constraints policy: autorange, one discarded
+    warmup repeat, then best (min) of 5 repeats."""
+    timer = Timer(fn)
+    number, _ = timer.autorange()
+    timer.repeat(repeat=1, number=number)  # warmup, discarded
+    best = min(timer.repeat(repeat=5, number=number))
+    return best / number * 1e6
+
+
+def run_all() -> list[Row]:
+    """Verify first, then time every scenario x mode plus the compile row."""
+    mismatches = verify_all()
+    if mismatches:
+        for m in mismatches:
+            print(f"MISMATCH: {m}")
+        raise SystemExit("verification failed - refusing to time incorrect adapters")
+
+    rows: list[Row] = []
+    for sc in SCENARIOS:
+        oneoff = build_oneoff(sc)
+        compiled = build_compiled(sc)
+        for lib in LIBS:
+            fn = oneoff[lib]
+            rows.append(Row(sc.id, lib, "one-off", None if fn is None else time_callable(fn)))
+            fn = compiled[lib]
+            rows.append(Row(sc.id, lib, "compiled", None if fn is None else time_callable(fn)))
+
+    compile_sc = next(sc for sc in SCENARIOS if sc.id == "arith_vars")
+    compile_fns = build_compile(compile_sc)
+    for lib in LIBS:
+        fn = compile_fns.get(lib)
+        rows.append(Row(compile_sc.id, lib, "compile", None if fn is None else time_callable(fn),
+                        note="parse/compile only, no evaluation"))
+    return rows
+
+
+def batch_row() -> str:
+    """Informational batch line: 1000 prebuilt expressions, compile excluded."""
+    exprs = [CompiledExpression(f"a * {i} + b") for i in range(1000)]
+    batch_us = time_callable(lambda: evaluate_batch(exprs, vars={"a": 3, "b": 7}))
+    total_ms = batch_us / 1000.0
+    per_expr_us = batch_us / 1000.0
+    return (f"batch1000: {total_ms:.3f} ms total ({per_expr_us:.2f} µs/expr) "
+            f"— py_matheval only (compile excluded from timed region)")
+
+
+def print_table(rows: list[Row]) -> None:
+    print(f"{'scenario':<11} {'library':<12} {'mode':<9} {'µs/op':>10}  note")
+    for r in rows:
+        us = "—" if r.us_per_op is None else f"{r.us_per_op:.2f}"
+        line = f"{r.scenario_id:<11} {r.library:<12} {r.mode:<9} {us:>10}"
+        if r.note:
+            line += f"  {r.note}"
+        print(line)
+
+
 def main(argv: list[str]) -> int:
     if "--check" in argv:
         mismatches = verify_all()
@@ -267,7 +336,8 @@ def main(argv: list[str]) -> int:
             return 1
         print("check: all scenarios verified")
         return 0
-    print("timing: not implemented yet (run with --check)")
+    print_table(run_all())
+    print(batch_row())
     return 0
 
 
