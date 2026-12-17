@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer recompile the regex lexer (~130 µs) per call. One-off evaluation
   drops to single-digit microseconds for simple arithmetic expressions; the first
   parse in a process pays the one-time matcher build.
+- The runtime regex lexer was replaced with a compile-time logos DFA
+  feeding LALRPOP through external tokens. Parsing falls from ~7 µs to
+  ~0.8 µs per expression and one-off `evaluate()` from ~7 µs to ~1–3 µs,
+  making one-off evaluation the fastest of the benchmarked engines; the
+  per-process matcher build (~300 µs cold) is gone entirely. Tokenization
+  errors keep their exact wording (`Invalid token at <pos>`).
 
 ## [0.5.0] - 2026-10-07
 
