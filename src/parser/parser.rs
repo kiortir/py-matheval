@@ -1,4 +1,5 @@
 use super::ast::Expr;
+use super::tokens::TokenStream;
 use lalrpop_util::lalrpop_mod;
 use std::sync::OnceLock;
 
@@ -15,7 +16,7 @@ static EXPR_PARSER: OnceLock<grammar::ExprParser> = OnceLock::new();
 pub fn to_ast(input: &str, max_depth: usize) -> Result<Expr, String> {
     let parser = EXPR_PARSER.get_or_init(grammar::ExprParser::new);
     let expr = parser
-        .parse(input)
+        .parse(TokenStream::new(input))
         .map_err(|e| format!("Parse error: {}", e))?;
     let depth = measure_depth(&expr);
     if depth > max_depth {

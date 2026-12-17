@@ -1,90 +1,129 @@
 use crate::parser::ast::{Expr, VarId};
+use crate::parser::tokens::Tok;
 use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
 use std::str::FromStr;
 use uuid::Uuid;
 
-grammar;
+// External-token grammar: lexing lives in `tokens.rs` (logos, compile-time
+// DFA). Terminal names below are Tok variants; payloads are matched slices.
+grammar<'input>;
+
+extern {
+    type Location = usize;
+    type Error = String;
+
+    enum Tok<'input> {
+        Or => Tok::Or,
+        And => Tok::And,
+        Not => Tok::Not,
+        Question => Tok::Question,
+        Colon => Tok::Colon,
+        Eq => Tok::Eq,
+        Ne => Tok::Ne,
+        Lt => Tok::Lt,
+        Le => Tok::Le,
+        Gt => Tok::Gt,
+        Ge => Tok::Ge,
+        Plus => Tok::Plus,
+        Minus => Tok::Minus,
+        Star => Tok::Star,
+        Slash => Tok::Slash,
+        SlashSlash => Tok::SlashSlash,
+        Percent => Tok::Percent,
+        Caret => Tok::Caret,
+        LParen => Tok::LParen,
+        RParen => Tok::RParen,
+        Comma => Tok::Comma,
+        LBrace => Tok::LBrace,
+        RBrace => Tok::RBrace,
+        Ident => Tok::Ident(<&'input str>),
+        Num => Tok::Number(<&'input str>),
+        Uuid => Tok::Uuid(<&'input str>),
+    }
+}
 
 pub Expr: Expr = {
     <e:OrExpr> => e
 };
 
 OrExpr: Expr = {
-    <a:AndExpr> "or" <b:OrExpr> => Expr::Or(Box::new(a), Box::new(b)),
+    <a:AndExpr> Or <b:OrExpr> => Expr::Or(Box::new(a), Box::new(b)),
     <a:AndExpr> => a
 };
 
 AndExpr: Expr = {
-    <a:Ternary> "and" <b:AndExpr> => Expr::And(Box::new(a), Box::new(b)),
+    <a:Ternary> And <b:AndExpr> => Expr::And(Box::new(a), Box::new(b)),
     <a:Ternary> => a
 };
 
 Ternary: Expr = {
-    <c:Compare> "?" <t:Compare> ":" <f:Ternary> =>
+    <c:Compare> Question <t:Compare> Colon <f:Ternary> =>
         Expr::Ternary(Box::new(c), Box::new(t), Box::new(f)),
     <c:Compare> => c
 };
 
 Compare: Expr = {
-    <a:Add> "==" <b:Add> => Expr::Eq(Box::new(a), Box::new(b)),
-    <a:Add> "!=" <b:Add> => Expr::Ne(Box::new(a), Box::new(b)),
-    <a:Add> "<"  <b:Add> => Expr::Lt(Box::new(a), Box::new(b)),
-    <a:Add> "<=" <b:Add> => Expr::Le(Box::new(a), Box::new(b)),
-    <a:Add> ">"  <b:Add> => Expr::Gt(Box::new(a), Box::new(b)),
-    <a:Add> ">=" <b:Add> => Expr::Ge(Box::new(a), Box::new(b)),
+    <a:Add> Eq <b:Add> => Expr::Eq(Box::new(a), Box::new(b)),
+    <a:Add> Ne <b:Add> => Expr::Ne(Box::new(a), Box::new(b)),
+    <a:Add> Lt  <b:Add> => Expr::Lt(Box::new(a), Box::new(b)),
+    <a:Add> Le <b:Add> => Expr::Le(Box::new(a), Box::new(b)),
+    <a:Add> Gt  <b:Add> => Expr::Gt(Box::new(a), Box::new(b)),
+    <a:Add> Ge <b:Add> => Expr::Ge(Box::new(a), Box::new(b)),
     <a:Add> => a
 };
 
 Add: Expr = {
-    <a:Add> "+" <b:Mul> => Expr::Add(Box::new(a), Box::new(b)),
-    <a:Add> "-" <b:Mul> => Expr::Sub(Box::new(a), Box::new(b)),
+    <a:Add> Plus <b:Mul> => Expr::Add(Box::new(a), Box::new(b)),
+    <a:Add> Minus <b:Mul> => Expr::Sub(Box::new(a), Box::new(b)),
     <a:Mul> => a
 };
 
 Mul: Expr = {
-    <a:Mul> "*" <b:Pow> => Expr::Mul(Box::new(a), Box::new(b)),
-    <a:Mul> "/" <b:Pow> => Expr::Div(Box::new(a), Box::new(b)),
-    <a:Mul> "//" <b:Pow> => Expr::FloorDiv(Box::new(a), Box::new(b)),
-    <a:Mul> "%" <b:Pow> => Expr::Mod(Box::new(a), Box::new(b)),
+    <a:Mul> Star <b:Pow> => Expr::Mul(Box::new(a), Box::new(b)),
+    <a:Mul> Slash <b:Pow> => Expr::Div(Box::new(a), Box::new(b)),
+    <a:Mul> SlashSlash <b:Pow> => Expr::FloorDiv(Box::new(a), Box::new(b)),
+    <a:Mul> Percent <b:Pow> => Expr::Mod(Box::new(a), Box::new(b)),
     <a:Pow> => a
 };
 
 Pow: Expr = {
-    <a:Unary> "^" <b:Pow> => Expr::Pow(Box::new(a), Box::new(b)), // right associative
+    <a:Unary> Caret <b:Pow> => Expr::Pow(Box::new(a), Box::new(b)), // right associative
     <a:Unary> => a
 };
 
 Unary: Expr = {
-    "+" <e:Primary> => Expr::Pos(Box::new(e)),
-    "-" <e:Primary> => Expr::Neg(Box::new(e)),
-    "not" <e:Primary> => Expr::Not(Box::new(e)),
+    Plus <e:Primary> => Expr::Pos(Box::new(e)),
+    Minus <e:Primary> => Expr::Neg(Box::new(e)),
+    Not <e:Primary> => Expr::Not(Box::new(e)),
     Primary => <>,
 };
 
 Primary: Expr = {
     <n:Number> => Expr::Number(n),
     <v:Var> => Expr::Var(v),
-    <name:r"[a-zA-Z_][a-zA-Z0-9_]*"> "(" <args:Args?> ")" =>
+    <name:Ident> LParen <args:Args?> RParen =>
         Expr::Call(name.to_string(), args.unwrap_or(vec![])),
-    "(" <e:Expr> ")" => e,
+    LParen <e:Expr> RParen => e,
 };
 
 Number: Decimal = {
-    <s:r"-?\d+(\.\d+)?([eE][+-]?\d+)?" > =>?
+    <s:Num> =>?
         Decimal::from_str(s)
             .or_else(|_| Decimal::from_scientific(s))
-            .map_err(|_| ParseError::User { error: "Invalid decimal literal" })
+            .map_err(|_| ParseError::User {
+            error: "Invalid decimal literal".to_string(),
+        })
 };
 
 Var: VarId = {
-    "{" <u:r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"> "}" =>
+    LBrace <u:Uuid> RBrace =>
         VarId::Uuid(Uuid::from_str(u).unwrap()),
-    <n:r"[a-zA-Z_][a-zA-Z0-9_]*"> => VarId::Name(n.to_string()),
+    <n:Ident> => VarId::Name(n.to_string()),
 };
 
 Args: Vec<Expr> = {
-        <e:Expr> "," <r:Args> => {
+        <e:Expr> Comma <r:Args> => {
         let mut v = vec![e];
         v.extend(r);
         v

@@ -22,6 +22,8 @@ pub enum Tok<'input> {
     Or,
     #[token("and")]
     And,
+    #[token("not")]
+    Not,
     #[token("?")]
     Question,
     #[token(":")]
@@ -56,6 +58,8 @@ pub enum Tok<'input> {
     LParen,
     #[token(")")]
     RParen,
+    #[token(",")]
+    Comma,
     #[token("{")]
     LBrace,
     #[token("}")]
@@ -75,12 +79,51 @@ pub fn lex<'input>(input: &'input str) -> logos::Lexer<'input, Tok<'input>> {
     Tok::lexer(input)
 }
 
+/// Item type LALRPOP's generated parser consumes for an external lexer:
+/// `(start, token, end)` pairs with a raw error value. Tokenization failures
+/// carry the same text the built-in matcher produced (`Invalid token at N`),
+/// which lalrpop surfaces as a `User` error, keeping Python-visible output
+/// identical.
+pub type LexItem<'input> = Result<(usize, Tok<'input>, usize), String>;
+
+/// Adapts a logos lexer into the (start, tok, end) stream LALRPOP expects.
+pub struct TokenStream<'input> {
+    inner: logos::Lexer<'input, Tok<'input>>,
+}
+
+impl<'input> TokenStream<'input> {
+    pub fn new(input: &'input str) -> Self {
+        Self {
+            inner: Tok::lexer(input),
+        }
+    }
+}
+
+impl<'input> Iterator for TokenStream<'input> {
+    type Item = LexItem<'input>;
+
+    fn next(&mut self) -> Option<LexItem<'input>> {
+        match self.inner.next() {
+            Some(Ok(tok)) => {
+                let span = self.inner.span();
+                Some(Ok((span.start, tok, span.end)))
+            }
+            Some(Err(_)) => Some(Err(format!(
+                "Invalid token at {}",
+                self.inner.span().start
+            ))),
+            None => None,
+        }
+    }
+}
+
 /// Canonical token text — what `Unrecognized token \`X\`` must print.
 impl fmt::Display for Tok<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Tok::Or => write!(f, "or"),
             Tok::And => write!(f, "and"),
+            Tok::Not => write!(f, "not"),
             Tok::Question => write!(f, "?"),
             Tok::Colon => write!(f, ":"),
             Tok::Eq => write!(f, "=="),
@@ -98,6 +141,7 @@ impl fmt::Display for Tok<'_> {
             Tok::Caret => write!(f, "^"),
             Tok::LParen => write!(f, "("),
             Tok::RParen => write!(f, ")"),
+            Tok::Comma => write!(f, ","),
             Tok::LBrace => write!(f, "{{"),
             Tok::RBrace => write!(f, "}}"),
             Tok::Ident(s) | Tok::Number(s) | Tok::Uuid(s) => write!(f, "{s}"),
@@ -122,10 +166,11 @@ mod tests {
 
     #[test]
     fn fixed_tokens() {
-        let got = toks("or and ? : == != < <= > >= + - * / // % ^ ( ) { }");
+        let got = toks("or and not ? : == != < <= > >= + - * / // % ^ ( ) , { }");
         let want: Vec<(Tok, &str)> = vec![
             (Tok::Or, "or"),
             (Tok::And, "and"),
+            (Tok::Not, "not"),
             (Tok::Question, "?"),
             (Tok::Colon, ":"),
             (Tok::Eq, "=="),
@@ -143,6 +188,7 @@ mod tests {
             (Tok::Caret, "^"),
             (Tok::LParen, "("),
             (Tok::RParen, ")"),
+            (Tok::Comma, ","),
             (Tok::LBrace, "{"),
             (Tok::RBrace, "}"),
         ];
