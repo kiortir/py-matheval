@@ -31,6 +31,7 @@ FUNCS: dict[str, Callable] = {
     "max": max,
     "abs": abs,
     "floor": math.floor,
+    "round": round,
 }
 
 VARS: dict[str, float] = {"a": 2, "b": 7, "c": 10, "d": 3, "e": -5, "f": 3.7}
@@ -113,6 +114,47 @@ SCENARIOS: list[Scenario] = [
         expected=101.0,
         py_matheval_expr=DEEP100,
         max_depth=512,
+    ),
+    Scenario(
+        id="frac",
+        title="Fractional money (vars)",
+        expected=44.9592,
+        py_matheval_expr="p1 * q1 + p2 * q2 + p3 * q3 - disc * share",
+        vars_map={"p1": 19.99, "q1": 1.5, "p2": 5.49, "q2": 2.25,
+                  "p3": 0.99, "q3": 3.33, "disc": 4.5, "share": 0.15},
+    ),
+    Scenario(
+        id="pricing",
+        title="Pricing formula",
+        expected=611.9694,
+        py_matheval_expr="price * qty * (1 - discount) * (1 + tax)",
+        vars_map={"price": 199.99, "qty": 3, "discount": 0.15, "tax": 0.2},
+    ),
+    Scenario(
+        id="tiered",
+        title="Tiered tax (chained ternary)",
+        expected=7000.0,
+        py_matheval_expr=("income < 10000 ? 0 : income < 50000 ? (income - 10000) * 0.1"
+                          " : 5000 + (income - 50000) * 0.2"),
+        shared_expr=("0 if income < 10000 else ((income - 10000) * 0.1 if income < 50000"
+                     " else 5000 + (income - 50000) * 0.2)"),
+        vars_map={"income": 60000},
+    ),
+    Scenario(
+        id="scoring",
+        title="Capped scoring (min + round)",
+        expected=55.0,
+        py_matheval_expr="round(min(w1 * raw, cap) + w2 * bonus, 2)",
+        funcs=dict(FUNCS),
+        vars_map={"w1": 0.6, "raw": 83.33, "cap": 50, "w2": 0.4, "bonus": 12.5},
+    ),
+    Scenario(
+        id="validation",
+        title="Validation rule",
+        expected=1.0,
+        py_matheval_expr="age >= min_age and income >= min_income and not blocked",
+        vars_map={"age": 21, "min_age": 18, "income": 4500, "min_income": 3000,
+                  "blocked": 0},
     ),
 ]
 
