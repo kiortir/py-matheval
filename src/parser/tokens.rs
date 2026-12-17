@@ -75,10 +75,6 @@ pub enum Tok<'input> {
     Uuid(&'input str),
 }
 
-pub fn lex<'input>(input: &'input str) -> logos::Lexer<'input, Tok<'input>> {
-    Tok::lexer(input)
-}
-
 /// Item type LALRPOP's generated parser consumes for an external lexer:
 /// `(start, token, end)` pairs with a raw error value. Tokenization failures
 /// carry the same text the built-in matcher produced (`Invalid token at N`),
@@ -151,12 +147,12 @@ impl fmt::Display for Tok<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{lex, Tok};
+    use super::Tok;
     use logos::Logos;
 
-    fn toks(input: &str) -> Vec<(Tok, &str)> {
+    fn toks<'a>(input: &'a str) -> Vec<(Tok<'a>, &'a str)> {
         let mut out = vec![];
-        let mut lx = lex(input);
+        let mut lx = Tok::lexer(input);
         while let Some(r) = lx.next() {
             let s = lx.slice();
             out.push((r.unwrap(), s));
@@ -235,11 +231,11 @@ mod tests {
 
     #[test]
     fn invalid_chars_error() {
-        let mut lx = lex("$");
+        let mut lx = Tok::lexer("$");
         assert!(lx.next().unwrap().is_err());
-        let mut lx = lex("=");
+        let mut lx = Tok::lexer("=");
         assert!(lx.next().unwrap().is_err());
-        let mut lx = lex("1.2.3");
+        let mut lx = Tok::lexer("1.2.3");
         assert!(matches!(lx.next(), Some(Ok(Tok::Number("1.2"))))); // "1.2"
         assert!(lx.next().unwrap().is_err()); // "." at offset 3
     }

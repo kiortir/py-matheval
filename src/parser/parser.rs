@@ -1,21 +1,16 @@
 use super::ast::Expr;
 use super::tokens::TokenStream;
 use lalrpop_util::lalrpop_mod;
-use std::sync::OnceLock;
 
 lalrpop_mod!(grammar, "parser/grammar.rs");
 
 pub const DEFAULT_MAX_DEPTH: usize = 15;
 pub const MAX_ALLOWED_DEPTH: usize = 1024;
 
-/// The generated parser is stateless and thread-safe (`parse(&self)`), but its
-/// constructor compiles the terminal regex matcher, which is expensive. Build
-/// it once per process and reuse it for every `to_ast` call.
-static EXPR_PARSER: OnceLock<grammar::ExprParser> = OnceLock::new();
-
 pub fn to_ast(input: &str, max_depth: usize) -> Result<Expr, String> {
-    let parser = EXPR_PARSER.get_or_init(grammar::ExprParser::new);
-    let expr = parser
+    // The logos lexer gives the parser a compile-time DFA, so constructing
+    // the parser is a no-op (zero-sized struct) — no per-process caching.
+    let expr = grammar::ExprParser::new()
         .parse(TokenStream::new(input))
         .map_err(|e| format!("Parse error: {}", e))?;
     let depth = measure_depth(&expr);
