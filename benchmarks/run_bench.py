@@ -396,6 +396,16 @@ def _fmt(v: float | None) -> str:
     return "—" if v is None else f"{v:.2f}"
 
 
+def _bold_best(cells: list[str], values: list[float | None]) -> list[str]:
+    """Bold the row's best (minimum) timing; a dash cell can never win."""
+    best = min((v for v in values if v is not None), default=None)
+    if best is None:
+        return cells
+    out = list(cells)
+    out[values.index(best)] = f"**{out[values.index(best)]}**"
+    return out
+
+
 def _mode_label(lib: str, mode: str) -> str:
     """Column label; simpleeval/asteval call their compiled mode "preparsed"."""
     if lib in ("simpleeval", "asteval") and mode == "compiled":
@@ -454,16 +464,18 @@ def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> s
     out.append("| Scenario | " + " | ".join(f"{lib} {_mode_label(lib, m)}" for lib, m in cols) + " |")
     out.append("|" + "---|" * (len(cols) + 1))
     for sc in SCENARIOS:
-        cells = [_fmt(by_key[(sc.id, lib, m)].us_per_op) for lib, m in cols]
+        vals = [by_key[(sc.id, lib, m)].us_per_op for lib, m in cols]
+        cells = _bold_best([_fmt(v) for v in vals], vals)
         out.append(f"| {sc.id} | " + " | ".join(cells) + " |")
     out.append("")
-    out.append("Compile time (`arith_vars`), parse only:")
+    out.append("Compile time (`arith_vars`), parse only (best in bold):")
     out.append("")
     out.append("| Library | µs/op |")
     out.append("|---|---|")
-    for lib in LIBS:
-        compile_row = by_key[("arith_vars", lib, "compile")]
-        out.append(f"| {lib} | {_fmt(compile_row.us_per_op)} |")
+    compile_vals = [by_key[("arith_vars", lib, "compile")].us_per_op for lib in LIBS]
+    compile_cells = _bold_best([_fmt(v) for v in compile_vals], compile_vals)
+    for lib, cell in zip(LIBS, compile_cells):
+        out.append(f"| {lib} | {cell} |")
     out.append("")
     out.append("## Batch throughput")
     out.append("")
