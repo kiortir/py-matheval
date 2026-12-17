@@ -461,7 +461,7 @@ def hetero_row() -> str:
 
 
 def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
-    """Throughput patterns section: one table, four usage patterns.
+    """Throughput patterns section: one table, five usage patterns.
 
     compiled — tight loop over one fixed pricing expression (from the timed
     rows, passed in). threaded — 1000 pricing evals over 6 threads, compiled
@@ -469,6 +469,8 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
     library's best batch mechanism (py_matheval's native `evaluate_batch`
     vs a Python loop over prebuilt artifacts for the rest). batch ×6 — the
     same 1000 expressions split over 6 threads, one batch call per thread.
+    batch1000 shared — the same shape over one shared 4-name context (the
+    rule-engine pattern: distinctness inline, conversion cost amortized).
     """
     # --- threaded part: 1000 pricing evals over 6 threads, compiled mode ---
     sc = next(s for s in SCENARIOS if s.id == "pricing")
@@ -627,6 +629,50 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
                              "µs/expr outside the plausible 0.01–50 band")
         bx6_us[lib] = per_expr
 
+    # --- batch1000 shared: same shape, one shared 4-name context ---
+    # The rule-engine pattern: many distinct rules against one small shared
+    # variable context (distinctness moves inline). The batch converts each
+    # of the four names once and reuses it across the whole run.
+    shared_vars: dict[str, float] = {"price": 10.0, "qty": 3, "disc": 0.15, "tax": 0.2}
+    shared_exprs = [f"price * qty * (1 - disc) * (1 + tax) + {i} * 0.001"
+                    for i in range(1000)]
+
+    shared_ref = evaluate_batch([CompiledExpression(p) for p in shared_exprs], vars=shared_vars)
+    shared_expected = math.fsum(float(r) for r in shared_ref)
+
+    shared_ces = [CompiledExpression(p) for p in shared_exprs]
+    shared_codes = [compile(p, "<bench>", "eval") for p in shared_exprs]
+    shared_globals = {"__builtins__": {}, **shared_vars}
+
+    se_shared = SimpleEval(names=dict(shared_vars))
+    se_shared_parsed = [se_shared.parse(p) for p in shared_exprs]
+
+    interp_shared = asteval.Interpreter()
+    interp_shared.symtable.update(shared_vars)
+    ae_shared_nodes = [interp_shared.parse(p) for p in shared_exprs]
+
+    shared_runners = {
+        "py_matheval": lambda: math.fsum([float(r) for r in
+                                          evaluate_batch(shared_ces, vars=shared_vars)]),
+        "eval": lambda: math.fsum([eval(c, shared_globals) for c in shared_codes]),  # noqa: S307
+        "simpleeval": lambda: math.fsum([se_shared.eval(p, previously_parsed=pp)
+                                         for p, pp in zip(shared_exprs, se_shared_parsed)]),
+        "asteval": lambda: math.fsum([interp_shared.eval(nd) for nd in ae_shared_nodes]),
+    }
+    for lib, fn in shared_runners.items():
+        got = fn()
+        if not _matches(got, shared_expected):
+            raise SystemExit(f"throughput patterns [{lib}] batch1000 shared: got {got!r}, "
+                             f"expected {shared_expected!r}")
+
+    shared_us: dict[str, float] = {}
+    for lib in LIBS:
+        per_expr = time_callable(shared_runners[lib]) / 1000.0
+        if not 0.01 <= per_expr <= 50.0:
+            raise SystemExit(f"throughput patterns [{lib}] batch1000 shared: {per_expr:.2f} "
+                             "µs/expr outside the plausible 0.01–50 band")
+        shared_us[lib] = per_expr
+
     # --- one section, four pattern columns (no bold: different patterns/units) ---
     out = ["## Throughput patterns", "",
            "Four usage patterns side by side. **compiled** repeats one fixed pricing "
@@ -637,7 +683,12 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* "
            "pricing-shape expressions (same formula, per-index constants and names), all "
            "precompiled outside the timed region, reported as µs/expr — a different unit "
-           "and workload from the first two columns. **batch ×6** splits the same 1000 "
+           "and workload from the first two columns. **batch1000 shared** keeps the same "
+           "1000 distinct expressions but takes variables from one shared 4-name context "
+           "(distinctness moves inline) — the rule-engine shape: each distinct name is "
+           "converted to `Decimal` once per call and reused across the whole batch, so a "
+           "small reused context sits at the batch API's fast end and the private-vars "
+           "batch1000 column is its worst case. **batch ×6** splits the same 1000 "
            "expressions over 6 threads with one batch call per thread — the pattern where "
            "releasing the GIL across chunks could pay off (effective µs/expr, same unit as "
            "batch1000). Measured here it does not: each thread's `evaluate_batch` call still "
@@ -650,12 +701,12 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "available batch is a Python loop over prebuilt artifacts — that loop is charged "
            "to them as part of using them, exactly as py_matheval's batch call is charged "
            "to it.", "",
-           "| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) |",
-           "|---|---|---|---|---|"]
+           "| Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |",
+           "|---|---|---|---|---|---|"]
     for lib in LIBS:
         comp = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib]:.2f}"
         out.append(f"| {lib} | {comp} | {threaded_us[lib]:.2f} | {batch_us[lib]:.2f} | "
-                   f"{bx6_us[lib]:.2f} |")
+                   f"{bx6_us[lib]:.2f} | {shared_us[lib]:.2f} |")
     return "\n".join(out)
 
 
@@ -820,7 +871,10 @@ def render_markdown(rows: list[Row], hetero_md: str,
                "hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
                "expressions, all precompiled outside the timed region (µs/expr — a different "
                "unit from µs/op); batch ×6 splits the same 1000 expressions over 6 threads "
-               "with one batch call per thread (effective µs/expr). Batch is a capability "
+               "with one batch call per thread (effective µs/expr); batch1000 shared keeps "
+               "the same expressions over one shared 4-name context (the rule-engine "
+               "pattern — distinctness inline, each name converted once per call). Batch "
+               "is a capability "
                "difference: only py_matheval ships a batch API (`evaluate_batch`); the other "
                "libraries' best batch is a Python loop over prebuilt artifacts.")
     out.append("")

@@ -182,19 +182,20 @@ at construction time — before any evaluation.
 ## Performance
 
 Constant subexpressions fold at compile time, so compiled expressions
-evaluate in ~0.3 µs regardless of size; one-off evaluation (full parse
+evaluate in ~0.27 µs regardless of size; one-off evaluation (full parse
 per call) is fast too. Full methodology, all scenarios and the capability
 matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.41        | 5.08 | 7.00       | 17.30   |
-| compiled arithmetic       | 0.28        | 0.07 | 1.40       | 3.58    |
-| function calls (compiled) | 1.18        | 0.17 | 3.72       | 8.29    |
-| compiled pricing          | 1.58        | 0.12 | 1.69       | 5.04    |
-| threaded ×6 (eff. µs/op)  | 17.40       | 0.64 | 2.41       | 5.92    |
-| batch of 1000 (µs/expr)   | 2.68        | 0.23 | 3.19       | 7.56    |
-| threaded batch ×6 (µs/expr) | 3.49      | 0.86 | 4.89       | 8.97   |
+| one-off arithmetic        | 1.39        | 5.43 | 7.51       | 18.78   |
+| compiled arithmetic       | 0.27        | 0.08 | 1.45       | 3.83    |
+| function calls (compiled) | 1.18        | 0.17 | 3.79       | 8.30    |
+| compiled pricing          | 1.55        | 0.13 | 1.82       | 4.94    |
+| threaded ×6 (eff. µs/op)  | 20.87       | 0.65 | 2.48       | 6.06    |
+| batch of 1000 (µs/expr)   | 2.71        | 0.18 | 2.16       | 5.53    |
+| threaded batch ×6 (µs/expr) | 3.42      | 0.79 | 2.99       | 6.58   |
+| batch of 1000, shared ctx (µs/expr) | 0.59 | 0.12 | 2.72    | 6.95    |
 
 Three patterns worth reading out of these numbers:
 
@@ -217,8 +218,11 @@ with no Python object access. `evaluate_batch` adds the rule-engine
 pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
-API's fast end. For float-tolerant workloads the float-based alternatives
-are fine — py_matheval is the exact-and-bounded one.
+API's fast end — in the report, a 1000-expression batch over one shared
+4-name context runs at 0.59 µs/expr, about 4.6× faster than simpleeval's
+best batch loop (2.72 µs/expr). For float-tolerant workloads the
+float-based alternatives are fine — py_matheval is the exact-and-bounded
+one.
 
 ## Local development
 

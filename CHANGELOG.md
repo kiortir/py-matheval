@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Benchmark suite extended with realistic measurements
+  (`benchmarks/run_bench.py` / `benchmarks/REPORT.md`): 5 business
+  scenarios (fractional money, pricing, tiered tax, capped scoring,
+  validation), a heterogeneous batch100 section (100 distinct
+  expressions, one-off), and a "Throughput patterns" section comparing
+  compiled, 6-thread, batch1000, batch-over-6-threads and
+  shared-context batch1000 usage patterns across all four libraries.
+
 ### Fixed
 
 - `evaluate_batch()` no longer pays quadratic cost when the batch's
