@@ -15,6 +15,8 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 - Correctness gate: every adapter mode is verified against its expected value (relative tolerance 1e-9) before any timing; a mismatch aborts the run.
 - Two honest modes per library: **one-off** pays full parse + evaluation on every call; **compiled/preparsed** parses once outside the timed region so only evaluation is timed.
 - Preparsed specifics: asteval's one-off mode parses inline, its preparsed mode reuses `interp.eval(node)` on a prebuilt AST; simpleeval uses `eval(previously_parsed=...)`; `eval` reuses a `compile()` code object; py_matheval reuses a `CompiledExpression`.
+- Heterogeneous batch100: 100 distinct business expressions run one-off — every expression is parsed inside the timed region; setup (name tables, interpreters) stays outside it; reported as µs/expr.
+- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, compiled mode only; each thread owns a prebuilt expression instance built outside the timed region; timed region = thread submit + join; effective µs/op = wall time per evaluation.
 
 ## Semantics note
 
@@ -22,7 +24,7 @@ py_matheval computes in exact `Decimal` arithmetic; simpleeval, asteval and `eva
 
 ## Scenario support
 
-Expression each library runs per scenario; "—" marks an unsupported scenario (none here — all four libraries run all eight).
+Expression each library runs per scenario; "—" marks an unsupported scenario (none here — all four libraries run all 13).
 
 | Scenario | py_matheval | eval | simpleeval | asteval |
 |---|---|---|---|---|
@@ -34,32 +36,64 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 | logic — Boolean logic | `a > b and c > d or not (a == e)` | `a > b and c > d or not (a == e)` | `a > b and c > d or not (a == e)` | `a > b and c > d or not (a == e)` |
 | chain60 — Long chain (60 terms) | `1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 + 36 + 37 + 38 + 39 + 40 + 41 + 42 + 43 + 44 + 45 + 46 + 47 + 48 + 49 + 50 + 51 + 52 + 53 + 54 + 55 + 56 + 57 + 58 + 59 + 60` | `1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 + 36 + 37 + 38 + 39 + 40 + 41 + 42 + 43 + 44 + 45 + 46 + 47 + 48 + 49 + 50 + 51 + 52 + 53 + 54 + 55 + 56 + 57 + 58 + 59 + 60` | `1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 + 36 + 37 + 38 + 39 + 40 + 41 + 42 + 43 + 44 + 45 + 46 + 47 + 48 + 49 + 50 + 51 + 52 + 53 + 54 + 55 + 56 + 57 + 58 + 59 + 60` | `1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 + 36 + 37 + 38 + 39 + 40 + 41 + 42 + 43 + 44 + 45 + 46 + 47 + 48 + 49 + 50 + 51 + 52 + 53 + 54 + 55 + 56 + 57 + 58 + 59 + 60` |
 | deep100 — Deep nesting (100 levels) | `1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))` | `1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))` | `1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))` | `1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))` |
+| frac — Fractional money (vars) | `p1 * q1 + p2 * q2 + p3 * q3 - disc * share` | `p1 * q1 + p2 * q2 + p3 * q3 - disc * share` | `p1 * q1 + p2 * q2 + p3 * q3 - disc * share` | `p1 * q1 + p2 * q2 + p3 * q3 - disc * share` |
+| pricing — Pricing formula | `price * qty * (1 - discount) * (1 + tax)` | `price * qty * (1 - discount) * (1 + tax)` | `price * qty * (1 - discount) * (1 + tax)` | `price * qty * (1 - discount) * (1 + tax)` |
+| tiered — Tiered tax (chained ternary) | `income < 10000 ? 0 : income < 50000 ? (income - 10000) * 0.1 : 5000 + (income - 50000) * 0.2` | `0 if income < 10000 else ((income - 10000) * 0.1 if income < 50000 else 5000 + (income - 50000) * 0.2)` | `0 if income < 10000 else ((income - 10000) * 0.1 if income < 50000 else 5000 + (income - 50000) * 0.2)` | `0 if income < 10000 else ((income - 10000) * 0.1 if income < 50000 else 5000 + (income - 50000) * 0.2)` |
+| scoring — Capped scoring (min + round) | `round(min(w1 * raw, cap) + w2 * bonus, 2)` | `round(min(w1 * raw, cap) + w2 * bonus, 2)` | `round(min(w1 * raw, cap) + w2 * bonus, 2)` | `round(min(w1 * raw, cap) + w2 * bonus, 2)` |
+| validation — Validation rule | `age >= min_age and income >= min_income and not blocked` | `age >= min_age and income >= min_income and not blocked` | `age >= min_age and income >= min_income and not blocked` | `age >= min_age and income >= min_income and not blocked` |
 
 ## Timing results
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.48 | 0.29 | 6.18 | **0.08** | 7.03 | 1.42 | 18.64 | 4.02 |
-| arith_vars | 2.32 | 0.90 | 5.59 | **0.13** | 7.05 | 1.37 | 20.37 | 4.58 |
-| funcs | 3.57 | 1.24 | 11.52 | **0.17** | 16.09 | 3.88 | 37.69 | 8.78 |
-| power | 0.88 | 0.27 | 3.60 | **0.08** | 4.08 | 0.57 | 9.63 | 1.83 |
-| cond | 2.42 | 0.52 | 6.76 | **0.10** | 8.31 | 1.10 | 22.23 | 3.75 |
-| logic | 2.46 | 0.80 | 8.91 | **0.11** | 10.55 | 1.66 | 27.09 | 5.00 |
-| chain60 | 10.60 | 0.28 | 28.66 | **0.08** | 84.87 | 33.87 | 187.10 | 51.09 |
-| deep100 | 28.99 | 0.27 | 104.07 | **0.07** | 197.54 | 62.27 | 427.43 | 98.09 |
+| arith | 1.41 | 0.27 | 5.26 | **0.08** | 7.23 | 1.42 | 18.37 | 3.53 |
+| arith_vars | 2.23 | 0.83 | 5.07 | **0.12** | 6.71 | 1.28 | 19.14 | 4.25 |
+| funcs | 3.53 | 1.25 | 11.37 | **0.17** | 15.97 | 3.74 | 36.35 | 8.13 |
+| power | 0.83 | 0.26 | 3.49 | **0.08** | 4.02 | 0.54 | 9.27 | 1.72 |
+| cond | 2.46 | 0.50 | 6.71 | **0.10** | 8.10 | 1.06 | 20.82 | 3.56 |
+| logic | 2.44 | 0.80 | 8.64 | **0.10** | 10.29 | 1.61 | 25.84 | 4.65 |
+| chain60 | 10.20 | 0.26 | 27.27 | **0.07** | 80.39 | 37.10 | 178.76 | 48.75 |
+| deep100 | 28.32 | 0.26 | 99.23 | **0.07** | 200.13 | 68.17 | 391.51 | 86.62 |
+| frac | 5.64 | 3.31 | 7.73 | **0.14** | 10.84 | 2.17 | 29.36 | 6.61 |
+| pricing | 3.57 | 1.61 | 7.33 | **0.12** | 9.88 | 1.71 | 24.34 | 4.85 |
+| tiered | 3.50 | 0.51 | 13.95 | **0.12** | 17.43 | 2.32 | 39.51 | 6.39 |
+| scoring | 4.09 | 1.96 | 9.85 | **0.29** | 13.27 | 2.85 | 29.32 | 6.45 |
+| validation | 2.44 | 0.79 | 7.93 | **0.11** | 9.17 | 1.48 | 22.45 | 4.95 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.14** |
-| eval | 5.04 |
-| simpleeval | 5.10 |
-| asteval | 14.82 |
+| py_matheval | **1.17** |
+| eval | 4.71 |
+| simpleeval | 4.92 |
+| asteval | 14.07 |
 
 ## Batch throughput
 
-batch1000: 0.260 ms total (0.26 µs/expr) — py_matheval only (compile excluded from timed region)
+batch1000: 0.255 ms total (0.25 µs/expr) — py_matheval only (compile excluded from timed region)
+
+## Heterogeneous batch (100 distinct expressions)
+
+100 different business expressions (pricing, tiered-threshold, capped scoring and validation shapes) run **one-off** — every expression is parsed inside the timed region, the cold-cache reality of rule engines. Setup (name tables, interpreters) happens outside it.
+
+| Library | µs/expr |
+|---|---|
+| py_matheval | **3.91** |
+| eval | 11.29 |
+| simpleeval | 13.28 |
+| asteval | 34.91 |
+
+## Threaded throughput (6 threads, compiled)
+
+1000 pricing evaluations split across 6 worker threads (one per physical core) in **compiled** mode — the realistic server pattern. Each thread gets its own prebuilt expression instance; the pool is built outside the timed region and the timed region is thread submit + join. Effective µs/op = wall time per evaluation; speedup is against the same library's single-thread compiled row above.
+
+| Library | µs/op (effective) | × vs single-thread |
+|---|---|---|
+| py_matheval | 18.96 | 0.1× |
+| eval | 0.64 | 0.2× |
+| simpleeval | 2.71 | 0.6× |
+| asteval | 6.51 | 0.7× |
 
 ## Capability matrix
 

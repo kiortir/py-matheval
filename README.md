@@ -28,17 +28,30 @@ metering and nesting-depth limits — powered by Rust.
 
 Constant subexpressions are folded at compile time, so compiled
 py_matheval expressions evaluate in ~0.3 µs regardless of expression size —
-about 5× faster than simpleeval and 14× faster than asteval on arithmetic;
+about 5× faster than simpleeval and 13× faster than asteval on arithmetic;
 Python's `eval` on a precompiled code object stays the raw-speed ceiling.
 One-off evaluation (full parse on every call) is fast too: about 4× faster
 than `eval`, 5× faster than simpleeval and 13× faster than asteval.
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.48        | 6.18 | 7.03       | 18.64   |
-| compiled arithmetic       | 0.29        | 0.08 | 1.42       | 4.02    |
-| function calls (compiled) | 1.24        | 0.17 | 3.88       | 8.78    |
-| batch of 1000 (µs/expr)   | 0.26        | —    | —          | —       |
+| one-off arithmetic        | 1.41        | 5.26 | 7.23       | 18.37   |
+| compiled arithmetic       | 0.27        | 0.08 | 1.42       | 3.53    |
+| function calls (compiled) | 1.25        | 0.17 | 3.74       | 8.13    |
+| compiled pricing          | 1.61        | 0.12 | 1.71       | 4.85    |
+| threaded ×6 (eff. µs/op)  | 18.96       | 0.64 | 2.71       | 6.51    |
+| batch of 1000 (µs/expr)   | 0.25        | —    | —          | —       |
+
+Realistic business formulas keep the same shape: on the pricing, tiered-tax,
+capped-scoring, validation and fractional-money scenarios one-off py_matheval
+is about 2× faster than `eval`, 3× faster than simpleeval and 7× faster than
+asteval, while precompiled `eval` stays the raw-speed ceiling on these small
+expressions (0.12 µs vs 1.61 µs per compiled pricing evaluation). Threads do
+not help at this granularity: splitting 1000 pricing evaluations over 6
+worker threads slows every library down (py_matheval: 18.96 µs/op effective,
+0.1× its single-thread speed) — per-call hand-off and the GIL detach dominate
+µs-scale work; py_matheval's GIL release pays off at batch granularity
+instead (`evaluate_batch`: 1000 expressions in one call at 0.25 µs/expr).
 
 Unlike the float-based competitors, py_matheval computes in exact `Decimal`
 arithmetic with configurable gas and nesting-depth limits — differentiators,
