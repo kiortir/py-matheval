@@ -36,6 +36,14 @@ From PyPI:
 pip install py_matheval
 ```
 
+With [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip install py_matheval    # into the active venv
+# or in a uv-managed project:
+uv add py_matheval
+```
+
 From source:
 
 ```bash
