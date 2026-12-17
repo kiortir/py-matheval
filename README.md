@@ -1,7 +1,12 @@
 # py_matheval
 
-Math expression evaluator for Python with exact `Decimal` arithmetic, gas
-metering and nesting-depth limits — powered by Rust.
+[![PyPI](https://img.shields.io/pypi/v/py_matheval)](https://pypi.org/project/py-matheval/)
+[![CI](https://github.com/kiortir/py-matheval/actions/workflows/CI.yml/badge.svg)](https://github.com/kiortir/py-matheval/actions)
+[![Python](https://img.shields.io/pypi/pyversions/py_matheval)](https://pypi.org/project/py-matheval/)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Safely evaluate untrusted math expressions in Python — exact `Decimal`
+arithmetic, gas metering, and nesting-depth limits, powered by Rust.
 
 ## Features
 
@@ -21,8 +26,10 @@ metering and nesting-depth limits — powered by Rust.
 - **Lazy conditionals** — the ternary `cond ? a : b` and its functional
   synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
   jump bytecode, no new opcodes).
-- **GIL released** during evaluation, so CPU-bound expressions from multiple
-  Python threads run in parallel.
+- **GIL released** during evaluation — the Rust VM runs outside the GIL, so
+  expressions from multiple Python threads can evaluate concurrently
+  (per-call granularity is dominated by thread hand-off overhead; see
+  [benchmarks/REPORT.md](benchmarks/REPORT.md)).
 
 ## Installation
 
@@ -32,6 +39,14 @@ From PyPI:
 
 ```bash
 pip install py_matheval
+```
+
+With [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip install py_matheval    # into the active venv
+# or in a uv-managed project:
+uv add py_matheval
 ```
 
 From source:
@@ -154,7 +169,7 @@ once the budget is spent:
 
 | Operation | Cost |
 |---|---|
-| Push const, load var, jumps, comparisons, logic, `not`, `neg` | 1 |
+| Push const, load var, jumps, comparisons, `not`, `neg` | 1 |
 | `+` `-` `*` `/` `//` `%` and function calls | 3 |
 | `^` | `1 + ⌈|exponent|⌉` |
 
@@ -169,25 +184,87 @@ Over-deep expressions raise
 `ValueError: Parse error: expression nesting depth N exceeds max_depth M`
 at construction time — before any evaluation.
 
-## Local development
+## Comparison
 
-```bash
-# Rust tests
-cargo test
+Capability matrix from the [benchmark report](benchmarks/REPORT.md);
+"—" = absent.
 
-# Build the extension into .venv (needs cargo and uv on PATH)
-PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
-    .venv/bin/maturin develop --uv
+| Feature | py_matheval | eval | simpleeval | asteval |
+|---|---|---|---|---|
+| Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
+| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
+| Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
+| Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
+| Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
+| Variables | `vars` dict | globals dict | `names` dict | symtable |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
+| Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
+| Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
+| Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
+| Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
+| Batch API | `evaluate_batch` | — | — | — |
+| GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
+| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
-# Python tests
-.venv/bin/pytest
+## Performance
 
-# Regenerate type stubs py_matheval/_lib/__init__.pyi
-cargo run --bin stub_gen --features stub-gen
-```
+Constant subexpressions fold at compile time, so compiled expressions
+evaluate in ~0.3 µs regardless of size; one-off evaluation (full parse
+per call) is fast too. Full methodology, all scenarios and the capability
+matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
-`cargo` lives in `~/.cargo/bin` and `uv` in `~/.local/bin` — extend `PATH`
-as shown above before calling `maturin`.
+| Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
+|---------------------------|------------:|-----:|-----------:|--------:|
+| one-off arithmetic        | 1.36        | 5.25 | 7.23       | 18.28   |
+| compiled arithmetic       | 0.28        | 0.08 | 1.40       | 3.76    |
+| function calls (compiled) | 1.26        | 0.18 | 3.98       | 8.65    |
+| compiled pricing          | 1.60        | 0.13 | 1.77       | 5.05    |
+| threaded ×6 (eff. µs/op)  | 18.97       | 0.71 | 2.62       | 6.21    |
+| batch of 1000, private vars (µs/expr) | 2.73 | 0.19 | 2.26    | 5.64    |
+| threaded batch ×6 (µs/expr) | 3.87      | 0.93 | 3.40       | 7.02   |
+| batch of 1000, shared ctx (µs/expr) | 0.74 | 0.14 | 2.86    | 7.27    |
+
+`eval` is faster on raw throughput because it compiles to CPython bytecode
+with no safety layer — no `Decimal` exactness, no gas budget, no depth
+limit, arbitrary object access. The comparison is about capability
+trade-offs, not raw speed.
+
+Three patterns worth reading out of these numbers:
+
+- Threads do not help per-call evaluation: splitting 1000 pricing calls
+  over 6 worker threads slows every library down — per-call hand-off and
+  the GIL detach dominate µs-scale work.
+- Batching is a capability difference, and it is where the GIL release
+  can pay off: one `evaluate_batch` call evaluates 1000 distinct
+  expressions in a single Rust crossing, while every other library's best
+  batch is a plain Python loop over prebuilt expressions. The speed
+  payoff depends on the variable pattern — with a small shared context
+  py_matheval pulls clearly ahead (batch1000 shared); with private
+  per-expression variables it does not.
+- Splitting a batch over threads does not help either — py_matheval still
+  converts its chunk's variables to `Decimal` while holding the GIL, and
+  the other libraries serialize on their GIL-held Python loops, so the
+  boundary work serializes for everyone.
+
+### When to reach for py_matheval
+
+Choose it when exactness and bounds are the point: exact `Decimal`
+arithmetic, gas metering and nesting-depth limits, a fixed function set
+with no Python object access. `evaluate_batch` adds the rule-engine
+pattern — many expressions against one shared variable context (pricing
+tables, line items, per-customer rules) evaluated at a single Rust
+crossing per batch; batches that reuse a small context run at the batch
+API's fast end — in the report, a 1000-expression batch over one shared
+variable context runs at 0.74 µs/expr, about 3.9× faster than simpleeval's
+batch loop over the same shared context (2.86 µs/expr). For
+float-tolerant workloads the float-based alternatives are fine —
+py_matheval is the exact-and-bounded one.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development setup, build instructions, and testing.
 
 ## License
 

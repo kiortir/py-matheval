@@ -19,9 +19,6 @@ pub enum OpCode {
     Pos,
     Not,
 
-    And,
-    Or,
-
     Eq,
     Ne,
     Lt,

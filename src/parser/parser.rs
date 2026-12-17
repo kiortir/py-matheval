@@ -1,4 +1,5 @@
 use super::ast::Expr;
+use super::tokens::TokenStream;
 use lalrpop_util::lalrpop_mod;
 
 lalrpop_mod!(grammar, "parser/grammar.rs");
@@ -7,8 +8,10 @@ pub const DEFAULT_MAX_DEPTH: usize = 15;
 pub const MAX_ALLOWED_DEPTH: usize = 1024;
 
 pub fn to_ast(input: &str, max_depth: usize) -> Result<Expr, String> {
+    // The logos lexer gives the parser a compile-time DFA, so constructing
+    // the parser is a no-op (zero-sized struct) — no per-process caching.
     let expr = grammar::ExprParser::new()
-        .parse(input)
+        .parse(TokenStream::new(input))
         .map_err(|e| format!("Parse error: {}", e))?;
     let depth = measure_depth(&expr);
     if depth > max_depth {
@@ -216,5 +219,186 @@ mod tests {
                 Box::new(Expr::Number(Decimal::from(5)))
             )
         );
+    }
+
+    #[test]
+    fn to_ast_is_fast_after_warmup() {
+        // Wall-clock gate calibrated for the debug profile (`cargo test`):
+        // the logos DFA is built at compile time, so there is no per-call
+        // parser construction anymore. Release measures ≈ 0.76 µs/op
+        // (5_000 parses ≈ 4 ms); debug stays well under 100 ms. The 2 s
+        // threshold sits far above the green time to stay flake-free under
+        // load and guards against accidental regressions (e.g. reintroduced
+        // runtime matcher compilation or a slow tokenizer path).
+        let start = std::time::Instant::now();
+        for _ in 0..5_000 {
+            assert!(to_ast("2 * 3 + 7 / 2 - 1", DEFAULT_MAX_DEPTH).is_ok());
+        }
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(2_000),
+            "5_000 parses took {elapsed:?}; parsing regressed"
+        );
+    }
+
+    #[test]
+    fn to_ast_is_thread_safe() {
+        // Barrier maximizes contention: all threads hit their first to_ast
+        // call (and, on a fresh process, the OneLock init race) together.
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let barrier = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    for _ in 0..500 {
+                        assert!(to_ast("min(1, 2) + a * b", DEFAULT_MAX_DEPTH).is_ok());
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    }
+}
+/// Characterization pins for the lexer, written against the built-in
+/// LALRPOP matcher BEFORE the logos swap (2026-12-17). They must survive
+/// the lexer replacement unchanged — the only sanctioned delta is the
+/// "Expected one of ..." suffix of parse-stage errors (it renders the
+/// internal matcher's raw regex literals today; see ledger ruling).
+#[cfg(test)]
+mod lex_pins {
+    use super::*;
+    use crate::parser::ast::Expr;
+    use rust_decimal::Decimal;
+
+    fn n(v: i64) -> Box<Expr> {
+        Box::new(Expr::Number(Decimal::from(v)))
+    }
+
+    // --- glued minus: `-?\d+...` wins over the binary `-` by longest match ---
+
+    #[test]
+    fn pin_glued_minus_digit_is_lex_error() {
+        let err = to_ast("2-3", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `-3` found at 1:3"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn pin_glued_minus_two_digit_operand() {
+        let err = to_ast("100-50", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `-50` found at 3:6"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn pin_spaced_subtraction_ok() {
+        assert_eq!(
+            to_ast("2 - 3", 1024).unwrap(),
+            Expr::Sub(n(2), n(3))
+        );
+    }
+
+    #[test]
+    fn pin_minus_minus_number_parses() {
+        assert_eq!(to_ast("1--1", 1024).unwrap(), Expr::Sub(n(1), n(-1)));
+    }
+
+    #[test]
+    fn pin_double_minus_chain() {
+        assert_eq!(
+            to_ast("3--4--5", 1024).unwrap(),
+            Expr::Sub(Box::new(Expr::Sub(n(3), n(-4))), n(-5))
+        );
+    }
+
+    #[test]
+    fn pin_leading_minus_glues_into_number() {
+        assert_eq!(to_ast("-1", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
+        assert_eq!(to_ast("(-1)", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
+        assert_eq!(
+            to_ast("min(1,-2)", 1024).unwrap(),
+            Expr::Call(
+                "min".to_string(),
+                vec![Expr::Number(Decimal::from(1)), Expr::Number(Decimal::from(-2))]
+            )
+        );
+    }
+
+    #[test]
+    fn pin_neg_wrapped_negative_literal() {
+        assert_eq!(
+            to_ast("-(-1)", 1024).unwrap(),
+            Expr::Neg(n(-1))
+        );
+    }
+
+    // `1--1` is Sub(1, Number(-1)) — depth 2, accepted at max_depth=2.
+    #[test]
+    fn pin_minus_minus_depth_is_two() {
+        assert!(to_ast("1--1", 2).is_ok());
+    }
+
+    // --- numbers ---
+
+    #[test]
+    fn pin_scientific_notation() {
+        assert_eq!(to_ast("1e3", 1024).unwrap(), Expr::Number(Decimal::from(1000)));
+        assert_eq!(to_ast("1.5E+2", 1024).unwrap(), Expr::Number(Decimal::from(150)));
+    }
+
+    #[test]
+    fn pin_uuid_var() {
+        assert_eq!(
+            to_ast("{550e8400-e29b-41d4-a716-446655440000}", 1024).unwrap(),
+            Expr::Var(crate::parser::ast::VarId::Uuid(
+                "550e8400-e29b-41d4-a716-446655440000".parse().unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn pin_call_no_space() {
+        assert_eq!(
+            to_ast("min(1,2)", 1024).unwrap(),
+            Expr::Call("min".to_string(), vec![Expr::Number(Decimal::from(1)), Expr::Number(Decimal::from(2))])
+        );
+    }
+
+    // --- errors ---
+    // Parse-stage error: prefix + token text are stable; the "Expected one of"
+    // suffix renders the CURRENT matcher's raw regex literals and is expected
+    // to change under the logos swap (token names instead).
+
+    #[test]
+    fn pin_double_star_parse_error_prefix() {
+        let err = to_ast("2 ** 10", 1024).unwrap_err();
+        assert!(
+            err.starts_with("Parse error: Unrecognized token `*` found at 3:4\nExpected one of "),
+            "{err}"
+        );
+    }
+
+    // Tokenization-stage errors: exact, stable strings.
+
+    #[test]
+    fn pin_invalid_token_trailing_number() {
+        assert_eq!(to_ast("1.2.3", 1024).unwrap_err(), "Parse error: Invalid token at 3");
+    }
+
+    #[test]
+    fn pin_invalid_token_dollar() {
+        assert_eq!(to_ast("$", 1024).unwrap_err(), "Parse error: Invalid token at 0");
+    }
+
+    #[test]
+    fn pin_invalid_token_single_eq() {
+        assert_eq!(to_ast("=", 1024).unwrap_err(), "Parse error: Invalid token at 0");
     }
 }

@@ -153,7 +153,13 @@ jobs:
         with:
           python-version: "3.x"
       - name: Rust tests
-        run: cargo test
+        # The extension-module feature (default) suppresses libpython
+        # linking, so the Rust test binary needs --no-default-features plus
+        # the interpreter and its lib dir — same invocation as the README.
+        run: |
+          export PYO3_PYTHON=$(which python)
+          export LD_LIBRARY_PATH=$(python -c 'import sysconfig;print(sysconfig.get_config_var("LIBDIR"))')
+          cargo test --release --no-default-features
       - name: Install project and pytest
         run: pip install -e . pytest
       - name: Python tests

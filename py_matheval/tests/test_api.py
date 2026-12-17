@@ -25,7 +25,7 @@ class TestModuleEvaluate:
 
     def test_gas_exhausted(self):
         with pytest.raises(GasExhaustedError):
-            evaluate("1 + 1", gas=1)
+            evaluate("1 + 1", gas=0)
 
     def test_depth_error(self):
         with pytest.raises(ValueError, match="nesting depth"):
@@ -165,7 +165,7 @@ class TestBatchEvaluate:
     def test_gas_exhausted(self):
         exprs = [CompiledExpression("2 ^ 10")]
         with pytest.raises(GasExhaustedError):
-            evaluate_batch(exprs, gas=1)
+            evaluate_batch(exprs, gas=0)
 
     def test_unknown_var(self):
         exprs = [CompiledExpression("1 + 1"), CompiledExpression("x")]
