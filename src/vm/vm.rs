@@ -284,10 +284,14 @@ mod tests {
     }
 
     #[test]
-    fn gas_limit_eight_stops_expression() {
+    fn gas_limit_stops_expression() {
+        // `1+2*3` folds fully to [PushConst 7] = 1 gas (design decision 3:
+        // folding reduces executed ops and thus gas; documented in CHANGELOG).
         let bytecode = Compiler::compile_str("1+2*3", 1024).unwrap();
+        assert_eq!(bytecode, vec![OpCode::PushConst(Decimal::from(7))]);
         let ctx = Context::new();
-        assert!(matches!(run(&bytecode, &ctx, Some(8)), Err(VmError::OutOfGas { .. })));
+        assert!(matches!(run(&bytecode, &ctx, Some(0)), Err(VmError::OutOfGas { .. })));
+        assert_eq!(run(&bytecode, &ctx, Some(1)).unwrap(), Decimal::from(7));
     }
 
     #[test]
