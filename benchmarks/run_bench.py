@@ -18,7 +18,9 @@ import platform
 import sys
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
+from threading import Thread
 from timeit import Timer
 from typing import Callable
 
@@ -447,6 +449,95 @@ def hetero_row() -> str:
            "interpreters) happens outside it.", "",
            "| Library | µs/expr |", "|---|---|"]
     out += [f"| {lib} | {cell} |" for lib, cell in zip(LIBS, cells)]
+    return "\n".join(out)
+
+
+def threaded_row(single_compiled_us: dict[str, float | None]) -> str:
+    """Threaded throughput section: 1000 pricing evals over 6 threads, compiled mode."""
+    sc = next(s for s in SCENARIOS if s.id == "pricing")
+    expr, vars_map = sc.py_matheval_expr, dict(sc.vars_map)
+    n_threads, total = 6, 1000
+    counts = [total // n_threads + (1 if t < total % n_threads else 0)
+              for t in range(n_threads)]  # [167, 167, 167, 167, 166, 166]
+    expected_total = sc.expected * total
+
+    from simpleeval import SimpleEval
+    import asteval
+
+    code = compile(sc.shared, "<bench>", "eval")
+
+    def _run_pool(workers: list) -> float:
+        results: list = [None] * len(workers)
+
+        def _work(idx, fn):
+            results[idx] = fn()
+
+        threads = [Thread(target=_work, args=(i, w)) for i, w in enumerate(workers)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        if any(r is None for r in results):
+            raise SystemExit("threaded throughput: a worker died without producing a result")
+        return math.fsum(results)
+
+    def pm_worker(ce, n):
+        acc = Decimal(0)
+        for _ in range(n):
+            acc += ce.evaluate(vars_map)
+        return acc
+
+    def eval_worker(g, n):
+        acc = 0.0
+        for _ in range(n):
+            acc += eval(code, g)  # noqa: S307
+        return acc
+
+    def se_worker(n):
+        s = SimpleEval(names=dict(vars_map))
+        parsed = s.parse(sc.shared)
+        acc = 0.0
+        for _ in range(n):
+            acc += s.eval(sc.shared, previously_parsed=parsed)
+        return acc
+
+    def ae_worker(n):
+        ip = asteval.Interpreter()
+        ip.symtable.update(vars_map)
+        node = ip.parse(sc.shared)
+        acc = 0.0
+        for _ in range(n):
+            acc += ip.eval(node)
+        return acc
+
+    # Pools prebuilt OUTSIDE the timed region (spec: timed = submit + join).
+    pm_pool = [(lambda ce=CompiledExpression(expr), n=n: pm_worker(ce, n)) for n in counts]
+    eval_pool = [(lambda g={"__builtins__": {}, **vars_map}, n=n: eval_worker(g, n)) for n in counts]
+    se_pool = [(lambda n=n: se_worker(n)) for n in counts]
+    ae_pool = [(lambda n=n: ae_worker(n)) for n in counts]
+
+    runners = {
+        "py_matheval": lambda: _run_pool(pm_pool),
+        "eval": lambda: _run_pool(eval_pool),
+        "simpleeval": lambda: _run_pool(se_pool),
+        "asteval": lambda: _run_pool(ae_pool),
+    }
+    for lib, fn in runners.items():
+        got = fn()
+        if not _matches(got, expected_total):
+            raise SystemExit(f"threaded throughput [{lib}]: got {got!r}, expected {expected_total!r}")
+
+    out = ["## Threaded throughput (6 threads, compiled)", "",
+           "1000 pricing evaluations split across 6 worker threads (one per physical core) "
+           "in **compiled** mode — the realistic server pattern. Each thread gets its own "
+           "prebuilt expression instance; the pool is built outside the timed region and the "
+           "timed region is thread submit + join. Effective µs/op = wall time per evaluation; "
+           "speedup is against the same library's single-thread compiled row above.", "",
+           "| Library | µs/op (effective) | × vs single-thread |", "|---|---|---|"]
+    for lib in LIBS:
+        us = time_callable(runners[lib]) / total
+        speed = "—" if single_compiled_us.get(lib) is None else f"{single_compiled_us[lib] / us:.1f}×"
+        out.append(f"| {lib} | {us:.2f} | {speed} |")
     return "\n".join(out)
 
 
