@@ -227,22 +227,32 @@ mod tests {
 
     #[test]
     fn to_ast_is_fast_after_warmup() {
+        // Wall-clock gate calibrated for the debug profile (`cargo test`):
+        // red (parser rebuilt per call) ≈ 6.8 s, green (cached) ≈ 0.5 s.
+        // A release-profile red would be ~0.66 s and would pass this gate —
+        // the regression signal assumes a debug run. The threshold sits ≥4×
+        // above the observed green time to stay flake-free under load.
         let start = std::time::Instant::now();
         for _ in 0..5_000 {
             assert!(to_ast("2 * 3 + 7 / 2 - 1", DEFAULT_MAX_DEPTH).is_ok());
         }
         let elapsed = start.elapsed();
         assert!(
-            elapsed < std::time::Duration::from_millis(1_000),
+            elapsed < std::time::Duration::from_millis(2_000),
             "5_000 parses took {elapsed:?}; parser is being rebuilt per call"
         );
     }
 
     #[test]
     fn to_ast_is_thread_safe() {
+        // Barrier maximizes contention: all threads hit their first to_ast
+        // call (and, on a fresh process, the OneLock init race) together.
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
         let handles: Vec<_> = (0..8)
             .map(|_| {
-                std::thread::spawn(|| {
+                let barrier = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
                     for _ in 0..500 {
                         assert!(to_ast("min(1, 2) + a * b", DEFAULT_MAX_DEPTH).is_ok());
                     }
