@@ -105,19 +105,24 @@ fn bind_vars(dict: &Bound<'_, PyDict>, needed: &[VarId]) -> PyResult<Context> {
                 VarId::Name(s) => dict.get_item(s.as_str())?,
                 VarId::Uuid(u) => {
                     // `VarId::Uuid` displays as the braced canonical form,
-                    // which is the string key shape a user would have used.
+                    // which is the string key shape a user would have used;
+                    // bare hyphenated spellings are accepted before the
+                    // uuid-object scan.
                     match dict.get_item(vid.to_string())? {
                         Some(v) => Some(v),
-                        None => {
-                            let mut found = None;
-                            for (key, value) in dict.iter() {
-                                if matches!(key.extract::<Uuid>(), Ok(v) if v == *u) {
-                                    found = Some(value);
-                                    break;
+                        None => match dict.get_item(u.to_string())? {
+                            Some(v) => Some(v),
+                            None => {
+                                let mut found = None;
+                                for (key, value) in dict.iter() {
+                                    if matches!(key.extract::<Uuid>(), Ok(v) if v == *u) {
+                                        found = Some(value);
+                                        break;
+                                    }
                                 }
+                                found
                             }
-                            found
-                        }
+                        },
                     }
                 }
             };
@@ -145,13 +150,20 @@ fn bind_vars_cached<'py>(
             VarId::Name(_) => dict.get_item(key.bind_borrowed(py))?,
             VarId::Uuid(_) => match dict.get_item(key.bind_borrowed(py))? {
                 Some(v) => Some(v),
+                // Cached key is the braced canonical form; dict keys may use
+                // the bare hyphenated spelling — try that before the
+                // uuid-object scan.
                 None => {
                     let mut found = None;
                     if let VarId::Uuid(target) = vid {
-                        for (k, v) in dict.iter() {
-                            if matches!(k.extract::<Uuid>(), Ok(u) if u == *target) {
-                                found = Some(v);
-                                break;
+                        if let Some(v) = dict.get_item(target.to_string())? {
+                            found = Some(v);
+                        } else {
+                            for (k, v) in dict.iter() {
+                                if matches!(k.extract::<Uuid>(), Ok(u) if u == *target) {
+                                    found = Some(v);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -426,7 +438,9 @@ impl CompiledExpression {
                         .map(|vid| {
                             let name = match vid {
                                 VarId::Name(s) => s.clone(),
-                                VarId::Uuid(u) => u.to_string(),
+                                // Braced canonical form matches VarId's
+                                // Display (variables(), evaluate_batch).
+                                VarId::Uuid(_) => vid.to_string(),
                             };
                             (vid.clone(), PyString::new(py, &name).unbind())
                         })
@@ -728,6 +742,44 @@ mod tests {
                 ),
                 "got: {err}"
             );
+        });
+    }
+
+    #[test]
+    fn evaluate_uuid_key_forms_all_bind() {
+        // Braced string, unbraced string and uuid-object dict keys must all
+        // bind to the same VarId::Uuid — end-to-end through evaluate()
+        // (covers the lazy key-cache build AND the cached lookup fallbacks).
+        Python::initialize();
+        Python::attach(|py| {
+            let u = "550e8400-e29b-41d4-a716-446655440000";
+            let forms = [
+                ("{550e8400-e29b-41d4-a716-446655440000}".to_string(), "braced"),
+                (u.to_string(), "unbraced"),
+            ];
+            for (key, label) in &forms {
+                let expr = CompiledExpression {
+                    bytecode: Compiler::compile_str(&format!("{{{u}}} + 1"), 16).unwrap(),
+                    source: None,
+                    max_depth: 16,
+                    key_cache: OnceLock::new(),
+                };
+                let dict = PyDict::new(py);
+                dict.set_item(key, 10).unwrap();
+                assert_eq!(expr.evaluate(py, Some(dict.clone()), None).unwrap(), Decimal::from(11), "{label} string key must bind");
+            }
+            // uuid-object key binds through the object-scan fallback.
+            let expr = CompiledExpression {
+                bytecode: Compiler::compile_str(&format!("{{{u}}} + 1"), 16).unwrap(),
+                source: None,
+                max_depth: 16,
+                key_cache: OnceLock::new(),
+            };
+            let uuid_mod = py.import("uuid").unwrap();
+            let obj = uuid_mod.getattr("UUID").unwrap().call1((u,)).unwrap();
+            let dict = PyDict::new(py);
+            dict.set_item(obj, 10).unwrap();
+            assert_eq!(expr.evaluate(py, Some(dict.clone()), None).unwrap(), Decimal::from(11));
         });
     }
 

@@ -12,6 +12,15 @@ pub struct Context {
 }
 
 impl Context {
+    /// Empty context. Kept as a thin wrapper for external constructors
+    /// (the crate's own paths use `with_capacity`).
+    // The cdylib build cannot see external Rust consumers, so the lint
+    // cannot know this pub item is API.
+    #[allow(dead_code)]
+    pub fn new() -> Self {
+        Self::with_capacity(0)
+    }
+
     /// Build a context whose variable map is pre-sized for `n` entries,
     /// avoiding rehash growth during binding.
     pub fn with_capacity(n: usize) -> Self {

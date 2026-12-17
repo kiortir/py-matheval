@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `vars` dict are no longer validated or converted, so they may carry
   values of any type; dict keys shorter than 32 characters skip UUID
   parsing. Error behavior for needed variables is unchanged.
+- UUID variable keys accept all previously supported forms: braced
+  and bare hyphenated strings as well as `uuid.UUID` objects,
+  in both `evaluate()` and `evaluate_batch()`; the compiled key
+  cache uses the braced canonical form and falls back per form.
 - Constant subexpressions are now folded at compile time, so compiled
   expressions execute fewer VM operations; constant-only expressions
   collapse to a single constant and consequently consume less gas
