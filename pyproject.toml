@@ -28,3 +28,6 @@ manylinux = "manylinux2014"
 
 [tool.pytest.ini_options]
 testpaths = ["py_matheval/tests"]
+
+[dependency-groups]
+bench = ["simpleeval", "asteval"]
