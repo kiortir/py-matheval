@@ -17,7 +17,7 @@ LD_LIBRARY_PATH="$("$PWD/.venv/bin/python" -c 'import sysconfig; print(sysconfig
 # wrong ABI — it segfaults when loaded into the venv's Python 3.14.
 PYO3_PYTHON="$PWD/.venv/bin/python" \
     PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" \
-    .venv/bin/maturin develop --uv
+    maturin develop --uv
 
 # Python tests
 .venv/bin/pytest
