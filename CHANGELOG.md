@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   making one-off evaluation the fastest of the benchmarked engines; no
   per-call or per-process matcher compilation remains. Tokenization
   errors keep their exact wording (`Invalid token at <pos>`).
+- `CompiledExpression.evaluate()` and `evaluate_batch()` now bind only
+  the variables an expression actually uses. Unused or extra keys in the
+  `vars` dict are no longer validated or converted, so they may carry
+  values of any type; dict keys shorter than 32 characters skip UUID
+  parsing. Error behavior for needed variables is unchanged.
 
 ## [0.5.0] - 2026-10-07
 

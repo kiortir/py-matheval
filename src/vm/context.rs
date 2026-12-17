@@ -10,6 +10,7 @@ use super::functions;
 
 type BuiltinFn = fn(Vec<Decimal>) -> Result<Decimal, VmError>;
 
+#[derive(Debug)]
 pub struct Context {
     pub vars: HashMap<VarId, Decimal>,
     pub functions: &'static HashMap<&'static str, BuiltinFn>,
@@ -41,6 +42,15 @@ impl Context {
     pub fn new() -> Self {
         Self {
             vars: HashMap::new(),
+            functions: default_functions(),
+        }
+    }
+
+    /// Build a context whose variable map is pre-sized for `n` entries,
+    /// avoiding rehash growth during binding.
+    pub fn with_capacity(n: usize) -> Self {
+        Self {
+            vars: HashMap::with_capacity(n),
             functions: default_functions(),
         }
     }

@@ -19,6 +19,11 @@ fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
         return Ok(VarId::Uuid(u));
     }
     if let Ok(s) = key.extract::<String>() {
+        // UUID fast-path: every UUID textual form is at least 32 characters,
+        // so shorter strings cannot parse as UUIDs — skip the attempt.
+        if s.len() < 32 {
+            return Ok(VarId::Name(s));
+        }
         if let Ok(u) = Uuid::parse_str(&s) {
             return Ok(VarId::Uuid(u));
         }
@@ -60,6 +65,68 @@ fn value_to_decimal(
         "Unsupported value type for key '{}': expected Decimal, int, float or str",
         key_desc()
     )))
+}
+
+/// Collect the distinct variable references used by a bytecode program,
+/// preserving first-use order. `LoadVar` carries the `VarId` itself, so no
+/// string parsing happens here.
+fn used_var_ids(bytecode: &[OpCode]) -> Vec<VarId> {
+    let mut needed: Vec<VarId> = Vec::new();
+    for op in bytecode {
+        if let OpCode::LoadVar(name) = op {
+            if !needed.contains(name) {
+                needed.push(name.clone());
+            }
+        }
+    }
+    needed
+}
+
+/// Build a `Context` holding only the variables an expression actually uses.
+///
+/// Small dicts (relative to the number of needed names) are scanned with the
+/// fast-path `key_to_varid`; larger dicts are probed with one `get_item` per
+/// needed name. Keys that are not needed are neither validated nor converted,
+/// so unused entries can carry values that would otherwise fail conversion.
+fn bind_vars(dict: &Bound<'_, PyDict>, needed: &[VarId]) -> PyResult<Context> {
+    let mut ctx = Context::with_capacity(needed.len());
+    if dict.len() <= needed.len() {
+        for (key, value) in dict.iter() {
+            let varid = key_to_varid(&key)?;
+            if needed.contains(&varid) {
+                let value_dec = value_to_decimal(&value, || varid.to_string())?;
+                ctx.vars.insert(varid, value_dec);
+            }
+        }
+    } else {
+        for vid in needed {
+            let value = match vid {
+                VarId::Name(s) => dict.get_item(s.as_str())?,
+                VarId::Uuid(u) => {
+                    // `VarId::Uuid` displays as the braced canonical form,
+                    // which is the string key shape a user would have used.
+                    match dict.get_item(vid.to_string())? {
+                        Some(v) => Some(v),
+                        None => {
+                            let mut found = None;
+                            for (key, value) in dict.iter() {
+                                if matches!(key.extract::<Uuid>(), Ok(v) if v == *u) {
+                                    found = Some(value);
+                                    break;
+                                }
+                            }
+                            found
+                        }
+                    }
+                }
+            };
+            if let Some(value) = value {
+                let value_dec = value_to_decimal(&value, || vid.to_string())?;
+                ctx.vars.insert(vid.clone(), value_dec);
+            }
+        }
+    }
+    Ok(ctx)
 }
 
 fn map_vm_error(e: VmError) -> pyo3::PyErr {
@@ -305,15 +372,11 @@ impl CompiledExpression {
             }
         };
 
-        let mut ctx = Context::new();
-
-        if let Some(dict) = vars {
-            for (key, value) in dict.iter() {
-                let varid = key_to_varid(&key)?;
-                let value_dec = value_to_decimal(&value, || varid.to_string())?;
-                ctx.vars.insert(varid, value_dec);
-            }
-        }
+        let needed = used_var_ids(&self.bytecode);
+        let ctx = match vars {
+            Some(dict) => bind_vars(&dict, &needed)?,
+            None => Context::with_capacity(needed.len()),
+        };
 
         let result = py
             .detach(|| run(&self.bytecode, &ctx, gas_limit))
@@ -386,17 +449,22 @@ pub(crate) fn evaluate_batch(
         }
     };
 
-    let mut ctx = Context::new();
+    let bytecodes: Vec<&Vec<OpCode>> = expressions.iter().map(|e| &e.bytecode).collect();
 
-    if let Some(dict) = vars {
-        for (key, value) in dict.iter() {
-            let varid = key_to_varid(&key)?;
-            let value_dec = value_to_decimal(&value, || varid.to_string())?;
-            ctx.vars.insert(varid, value_dec);
+    // Bind the union of variables used across all expressions; keys that no
+    // expression needs are neither validated nor converted.
+    let mut needed: Vec<VarId> = Vec::new();
+    for bytecode in &bytecodes {
+        for id in used_var_ids(bytecode) {
+            if !needed.contains(&id) {
+                needed.push(id);
+            }
         }
     }
-
-    let bytecodes: Vec<&Vec<OpCode>> = expressions.iter().map(|e| &e.bytecode).collect();
+    let ctx = match vars {
+        Some(dict) => bind_vars(&dict, &needed)?,
+        None => Context::with_capacity(needed.len()),
+    };
 
     py.detach(|| {
         let mut results = Vec::with_capacity(bytecodes.len());
@@ -449,6 +517,85 @@ mod tests {
             let u = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
             let key = "{550e8400-e29b-41d4-a716-446655440000}".into_pyobject(py).unwrap().into_any();
             assert_eq!(py_keys(py, &key), VarId::Uuid(u));
+        });
+    }
+
+    // --- Task 4 pins: needed-names binding + uuid fast-path (RED first) ---
+
+    #[test]
+    fn bind_ignores_unused_keys() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("a", 1i64).unwrap();
+            dict.set_item("junk", "xx").unwrap();
+            let needed = vec![VarId::Name("a".to_string())];
+            let ctx = bind_vars(&dict, &needed).unwrap();
+            assert_eq!(ctx.vars.len(), 1);
+            let a = VarId::Name("a".to_string());
+            assert_eq!(ctx.vars.get(&a), Some(&Decimal::from(1)));
+        });
+    }
+
+    #[test]
+    fn bind_missing_variable_error_unchanged() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("b", 1i64).unwrap();
+            let compiled = CompiledExpression::new(py, "a + 1", None).unwrap();
+            let err = compiled
+                .evaluate(py, Some(dict), None)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("Variable not found: a"), "got: {err}");
+        });
+    }
+
+    #[test]
+    fn bind_uuid_object_and_braced_string_keys() {
+        Python::initialize();
+        Python::attach(|py| {
+            let u = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+            let dict = PyDict::new(py);
+            dict.set_item(u, 7i64).unwrap();
+            let needed = vec![VarId::Uuid(u)];
+            let ctx = bind_vars(&dict, &needed).unwrap();
+            assert_eq!(ctx.vars.get(&VarId::Uuid(u)), Some(&Decimal::from(7)));
+
+            let dict2 = PyDict::new(py);
+            dict2
+                .set_item("{550e8400-e29b-41d4-a716-446655440000}", 8i64)
+                .unwrap();
+            let ctx2 = bind_vars(&dict2, &needed).unwrap();
+            assert_eq!(ctx2.vars.get(&VarId::Uuid(u)), Some(&Decimal::from(8)));
+        });
+    }
+
+    #[test]
+    fn bind_needed_key_invalid_value_still_errors() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("a", "xx").unwrap();
+            let needed = vec![VarId::Name("a".to_string())];
+            let err = bind_vars(&dict, &needed).unwrap_err().to_string();
+            assert!(
+                err.contains("Invalid numeric string for key 'a'"),
+                "got: {err}"
+            );
+        });
+    }
+
+    #[test]
+    fn bind_const_expr_ignores_whole_dict() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("a", PyList::empty(py)).unwrap();
+            let needed: Vec<VarId> = Vec::new();
+            let ctx = bind_vars(&dict, &needed).unwrap();
+            assert_eq!(ctx.vars.len(), 0);
         });
     }
 
