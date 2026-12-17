@@ -96,7 +96,7 @@ Batch is a capability difference, not just a speed one: only py_matheval ships a
 
 ## Capability matrix
 
-Verified against the installed versions; "—" = absent.
+"—" = absent.
 
 | Feature | py_matheval | eval | simpleeval | asteval |
 |---|---|---|---|---|

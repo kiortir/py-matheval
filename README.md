@@ -184,6 +184,30 @@ Over-deep expressions raise
 `ValueError: Parse error: expression nesting depth N exceeds max_depth M`
 at construction time — before any evaluation.
 
+## Comparison
+
+Capability matrix from the [benchmark report](benchmarks/REPORT.md);
+"—" = absent.
+
+| Feature | py_matheval | eval | simpleeval | asteval |
+|---|---|---|---|---|
+| Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
+| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
+| Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
+| Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
+| Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
+| Variables | `vars` dict | globals dict | `names` dict | symtable |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
+| Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
+| Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
+| Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
+| Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
+| Batch API | `evaluate_batch` | — | — | — |
+| GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
+| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
+
 ## Performance
 
 Constant subexpressions fold at compile time, so compiled expressions
@@ -198,7 +222,7 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 | function calls (compiled) | 1.26        | 0.18 | 3.98       | 8.65    |
 | compiled pricing          | 1.60        | 0.13 | 1.77       | 5.05    |
 | threaded ×6 (eff. µs/op)  | 18.97       | 0.71 | 2.62       | 6.21    |
-| batch of 1000 (µs/expr)   | 2.73        | 0.19 | 2.26       | 5.64    |
+| batch of 1000, private vars (µs/expr) | 2.73 | 0.19 | 2.26    | 5.64    |
 | threaded batch ×6 (µs/expr) | 3.87      | 0.93 | 3.40       | 7.02   |
 | batch of 1000, shared ctx (µs/expr) | 0.74 | 0.14 | 2.86    | 7.27    |
 
@@ -237,35 +261,6 @@ variable context runs at 0.74 µs/expr, about 3.9× faster than simpleeval's
 batch loop over the same shared context (2.86 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
-
-## Comparison
-
-Capability matrix from the [benchmark report](benchmarks/REPORT.md),
-verified against the installed versions; "—" = absent.
-
-| Feature | py_matheval | eval | simpleeval | asteval |
-|---|---|---|---|---|
-| Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
-| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
-| Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
-| Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
-| Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
-| Variables | `vars` dict | globals dict | `names` dict | symtable |
-| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
-| Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
-| Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
-| Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
-| Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
-| Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
-| Batch API | `evaluate_batch` | — | — | — |
-| GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
-| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
-| Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
-
-`eval` is faster on raw throughput because it compiles to CPython bytecode
-with no safety layer — no `Decimal` exactness, no gas budget, no depth
-limit, arbitrary object access. The comparison is about capability
-trade-offs, not raw speed.
 
 ## Contributing
 

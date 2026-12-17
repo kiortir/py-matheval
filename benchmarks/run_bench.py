@@ -935,7 +935,7 @@ def render_markdown(rows: list[Row], hetero_md: str,
     out.append("")
     out.append("## Capability matrix")
     out.append("")
-    out.append("Verified against the installed versions; \"—\" = absent.")
+    out.append("\"—\" = absent.")
     out.append("")
     out.append("| Feature | " + " | ".join(LIBS) + " |")
     out.append("|---|---|---|---|---|")
