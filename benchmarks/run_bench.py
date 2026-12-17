@@ -635,7 +635,8 @@ def _mode_label(lib: str, mode: str) -> str:
     return mode
 
 
-def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> str:
+def render_markdown(rows: list[Row], batch_line: str, hetero_md: str,
+                    threaded_md: str, env_lines: list[str]) -> str:
     """Render the full REPORT.md from timed rows + batch line + env header."""
     by_key = {(r.scenario_id, r.library, r.mode): r for r in rows}
     out: list[str] = []
@@ -662,6 +663,13 @@ def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> s
                "reuses `interp.eval(node)` on a prebuilt AST; simpleeval uses "
                "`eval(previously_parsed=...)`; `eval` reuses a `compile()` code object; "
                "py_matheval reuses a `CompiledExpression`.")
+    out.append("- Heterogeneous batch100: 100 distinct business expressions run one-off — "
+               "every expression is parsed inside the timed region; setup (name tables, "
+               "interpreters) stays outside it; reported as µs/expr.")
+    out.append("- Threaded throughput: 1000 pricing evaluations split over 6 worker threads, "
+               "compiled mode only; each thread owns a prebuilt expression instance built "
+               "outside the timed region; timed region = thread submit + join; effective "
+               "µs/op = wall time per evaluation.")
     out.append("")
     out.append("## Semantics note")
     out.append("")
@@ -671,8 +679,11 @@ def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> s
     out.append("")
     out.append("## Scenario support")
     out.append("")
+    missing = sum(1 for r in rows if r.us_per_op is None)
+    tail = (f"none here — all four libraries run all {len(SCENARIOS)}" if missing == 0
+            else "dashes mark a mode a library cannot run")
     out.append("Expression each library runs per scenario; \"—\" marks an unsupported scenario "
-               "(none here — all four libraries run all eight).")
+               f"({tail}).")
     out.append("")
     out.append("| Scenario | " + " | ".join(LIBS) + " |")
     out.append("|" + "---|" * (len(LIBS) + 1))
@@ -702,6 +713,10 @@ def render_markdown(rows: list[Row], batch_line: str, env_lines: list[str]) -> s
     out.append("## Batch throughput")
     out.append("")
     out.append(batch_line)
+    out.append("")
+    out.append(hetero_md)
+    out.append("")
+    out.append(threaded_md)
     out.append("")
     out.append("## Capability matrix")
     out.append("")
@@ -739,7 +754,12 @@ def main(argv: list[str]) -> int:
     print_table(rows)
     batch = batch_row()
     print(batch)
-    REPORT_PATH.write_text(render_markdown(rows, batch, collect_env_lines()), encoding="utf-8")
+    hetero_md = hetero_row()
+    by_key = {(r.scenario_id, r.library, r.mode): r.us_per_op for r in rows}
+    single_us = {lib: by_key.get(("pricing", lib, "compiled")) for lib in LIBS}
+    threaded_md = threaded_row(single_us)
+    REPORT_PATH.write_text(render_markdown(rows, batch, hetero_md, threaded_md,
+                                           collect_env_lines()), encoding="utf-8")
     print(f"report written: {REPORT_PATH}")
     return 0
 
