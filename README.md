@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/py_matheval)](https://pypi.org/project/py-matheval/)
 [![CI](https://github.com/kiortir/py-matheval/actions/workflows/CI.yml/badge.svg)](https://github.com/kiortir/py-matheval/actions)
-[![Python](https://img.shields.io/pypi/pyversions/py_matheval)](https://pypi.org/project/py-matheval/)
+[![Python](https://img.shields.io/pypi/pyversions/py_matheval?v=2)](https://pypi.org/project/py-matheval/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Safely evaluate untrusted math expressions in Python — exact `Decimal`
