@@ -12,6 +12,7 @@ from py_matheval import (
     evaluate,
     evaluate_batch,
     evaluate_many,
+    evaluate_shared,
 )
 
 TEST_UUID = UUID("550e8400-e29b-41d4-a716-446655440000")
@@ -149,43 +150,93 @@ class TestThreading:
 
 
 class TestBatchEvaluate:
+    """`evaluate_shared`: many expressions, one shared variable dict."""
+
     def test_basic(self):
         exprs = [
             CompiledExpression("a + b"),
             CompiledExpression("a * b"),
             CompiledExpression("min(a, b)"),
         ]
-        assert evaluate_batch(exprs, {"a": 3, "b": 5}) == [
+        assert evaluate_shared(exprs, {"a": 3, "b": 5}) == [
             Decimal("8"),
             Decimal("15"),
             Decimal("3"),
         ]
 
     def test_empty(self):
-        assert evaluate_batch([]) == []
+        assert evaluate_shared([]) == []
 
     def test_constants_with_gas(self):
         exprs = [CompiledExpression("1 + 1"), CompiledExpression("2 ^ 3")]
-        assert evaluate_batch(exprs, gas=100) == [Decimal("2"), Decimal("8")]
+        assert evaluate_shared(exprs, gas=100) == [Decimal("2"), Decimal("8")]
 
     def test_gas_exhausted(self):
         exprs = [CompiledExpression("2 ^ 10")]
         with pytest.raises(GasExhaustedError):
-            evaluate_batch(exprs, gas=0)
+            evaluate_shared(exprs, gas=0)
 
     def test_unknown_var(self):
         exprs = [CompiledExpression("1 + 1"), CompiledExpression("x")]
         with pytest.raises(RuntimeError, match="Variable not found"):
-            evaluate_batch(exprs)
+            evaluate_shared(exprs)
+
+    def test_negative_gas(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            evaluate_shared([], gas=-1)
+
+    def test_duplicate_objects(self):
+        expr = CompiledExpression("a ^ 2")
+        assert evaluate_shared([expr, expr, expr], {"a": 9}) == [
+            Decimal("81"),
+            Decimal("81"),
+            Decimal("81"),
+        ]
+
+
+class TestBatchPairs:
+    """Breaking `evaluate_batch`: many (expression, vars) pairs."""
+
+    def test_basic(self):
+        e1 = CompiledExpression("a + 1")
+        e2 = CompiledExpression("b * 2")
+        assert evaluate_batch([(e1, {"a": 1}), (e2, {"b": 3})]) == [
+            Decimal("2"),
+            Decimal("6"),
+        ]
+
+    def test_none_vars_entry(self):
+        assert evaluate_batch([(CompiledExpression("2 ^ 3"), None)]) == [Decimal("8")]
+
+    def test_bind_failure_aborts_before_any_run(self):
+        e_bad = CompiledExpression("a + 1")  # list value fails at BIND time
+        e_run = CompiledExpression("missing")  # would fail at RUN time
+        with pytest.raises(TypeError, match="Unsupported value type"):
+            evaluate_batch([(e_bad, {"a": [1]}), (e_run, {})])
+
+    def test_run_failure_aborts(self):
+        with pytest.raises(RuntimeError, match="Variable not found"):
+            evaluate_batch(
+                [(CompiledExpression("1 + 1"), None), (CompiledExpression("x"), None)]
+            )
+
+    def test_gas_renews_per_pair(self):
+        e = CompiledExpression("1 + 1")  # constant-folds to 1 gas
+        assert evaluate_batch([(e, None), (e, None)], gas=1) == [
+            Decimal("2"),
+            Decimal("2"),
+        ]
 
     def test_negative_gas(self):
         with pytest.raises(ValueError, match="non-negative"):
             evaluate_batch([], gas=-1)
 
-    def test_duplicate_objects(self):
-        expr = CompiledExpression("a ^ 2")
-        assert evaluate_batch([expr, expr, expr], {"a": 9}) == [
-            Decimal("81"),
+    def test_empty(self):
+        assert evaluate_batch([]) == []
+
+    def test_duplicate_expr_objects(self):
+        e = CompiledExpression("a ^ 2")
+        assert evaluate_batch([(e, {"a": 9}), (e, {"a": 9})]) == [
             Decimal("81"),
             Decimal("81"),
         ]
@@ -262,6 +313,8 @@ class TestStub:
         assert "max_depth" in text
         assert "def evaluate(" in text
         assert "def variables(" in text
+        assert "def evaluate_many(" in text
+        assert "def evaluate_shared(" in text
 
     def test_stub_is_valid_python_with_functions_default(self):
         import ast
@@ -333,7 +386,7 @@ class TestUserFunctions:
 
     def test_batch_binds_user_functions_across_expressions(self):
         exprs = [CompiledExpression("double(21)"), CompiledExpression("triple(2)")]
-        got = evaluate_batch(exprs, functions={"double": lambda x: x * 2, "triple": lambda x: x * 3})
+        got = evaluate_shared(exprs, functions={"double": lambda x: x * 2, "triple": lambda x: x * 3})
         assert got == [Decimal("42"), Decimal("6")]
 
     def test_inert_function_keys_ignored(self):

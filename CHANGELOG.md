@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `evaluate_shared(expressions, vars=None, gas=None, functions=None)`:
+  evaluate many expressions against one shared variable context — the
+  former `evaluate_batch()` behavior (union binding, one GIL-free run
+  loop).
 - `evaluate_many(expr, dicts, gas=None)`: evaluate one expression against
   many variable dicts in one call. All contexts bind on the GIL, then every
   run executes in a single GIL-free pass (O(N) contexts alive during the run
@@ -28,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `evaluate_batch(pairs, gas=None)` now takes a list of
+  `(expression, vars)` pairs and binds each pair against its own context
+  (two-phase: all binds on the GIL, then one GIL-free pass; gas renews per
+  pair). The shared-dict form moved to `evaluate_shared()`.
+- **Perf:** variable binding dispatches on the Python value type before any
+  conversion attempt (`Decimal`/`float` no longer pay a doomed `i64`
+  extraction), the needed-variable list is computed once per
+  `CompiledExpression`, and `VarId` names are `Arc<str>` (clones are
+  refcount bumps; bytecode JSON unchanged).
 - **Breaking:** unary minus now binds looser than power, matching
   Python: `-2^2` and `-2 ** 2` are `-4` (previously `4`); a unary
   minus in the exponent works in any spelling (`2 ** -2 == 0.25`).

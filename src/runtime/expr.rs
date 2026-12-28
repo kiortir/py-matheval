@@ -652,7 +652,8 @@ pub(crate) fn evaluate(
     compiled.evaluate(py, vars, gas, functions)
 }
 
-/// Evaluate many compiled expressions against a single set of variables.
+/// Evaluate many compiled expressions against a single shared variable
+/// context.
 ///
 /// Builds the variable context once, then runs every expression in one
 /// call, releasing the GIL for the whole batch. Semantics match calling
@@ -673,27 +674,19 @@ pub(crate) fn evaluate(
 ///
 /// Example:
 ///     >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
-///     >>> py_matheval.evaluate_batch(exprs, {"a": 2})
+///     >>> py_matheval.evaluate_shared(exprs, {"a": 2})
 ///     [Decimal('3'), Decimal('4')]
 #[pyfunction]
 #[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
 #[pyo3(signature = (expressions, vars = None, gas = None, functions = None))]
-pub(crate) fn evaluate_batch(
+pub(crate) fn evaluate_shared(
     py: Python<'_>,
     expressions: Vec<PyRef<CompiledExpression>>,
     vars: Option<Bound<'_, PyDict>>,
     gas: Option<i64>,
     functions: Option<Bound<'_, PyDict>>,
 ) -> PyResult<Vec<Decimal>> {
-    let gas_limit = match gas {
-        None => None,
-        Some(g) if g >= 0 => Some(g as u64),
-        Some(_) => {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "gas must be non-negative",
-            ))
-        }
-    };
+    let gas_limit = gas_limit_of(gas)?;
 
     let bytecodes: Vec<&Vec<OpCode>> = expressions.iter().map(|e| &e.bytecode).collect();
 
@@ -706,10 +699,10 @@ pub(crate) fn evaluate_batch(
     let ctx = {
         let mut needed: Vec<VarId> = Vec::new();
         let mut seen: std::collections::HashSet<VarId> = std::collections::HashSet::new();
-        for bytecode in &bytecodes {
-            for id in used_var_ids(bytecode) {
+        for e in &expressions {
+            for id in e.needed_varids() {
                 if seen.insert(id.clone()) {
-                    needed.push(id);
+                    needed.push(id.clone());
                 }
             }
         }
@@ -736,6 +729,80 @@ pub(crate) fn evaluate_batch(
         let mut results = Vec::with_capacity(bytecodes.len());
         for bytecode in &bytecodes {
             results.push(run(bytecode, &ctx, gas_limit)?);
+        }
+        Ok::<_, VmError>(results)
+    })
+    .map_err(map_vm_error)
+}
+
+/// Evaluate many `(expression, vars)` pairs in one call.
+///
+/// Each pair binds its own context against that expression's cached needed
+/// names — no union, no bytecode rescan. All contexts are bound while the
+/// GIL is held, then every run executes in a single GIL-free pass.
+///
+/// Args:
+///     pairs: A list of `(expression, vars)` tuples; `vars` is a dict or
+///         `None` for an empty context.
+///     gas: Gas limit, renewed for each pair.
+///
+/// Raises:
+///     GasExhaustedError: If any run exceeds `gas`.
+///     RuntimeError: If any run fails (e.g. unknown variable).
+///     TypeError: If any vars value cannot be converted to Decimal.
+///     ValueError: If `gas` is negative.
+///
+/// Note:
+///     All N contexts are alive during the run phase (O(N) memory).
+///
+/// Example:
+///     >>> expr = CompiledExpression("a + b * 2")
+///     >>> py_matheval.evaluate_batch([(expr, {"a": 1, "b": 5})])
+///     [Decimal('11')]
+#[pyfunction]
+#[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
+#[pyo3(signature = (pairs, gas = None))]
+pub(crate) fn evaluate_batch(
+    py: Python<'_>,
+    pairs: Vec<(PyRef<'_, CompiledExpression>, Option<Bound<'_, PyDict>>)>,
+    gas: Option<i64>,
+) -> PyResult<Vec<Decimal>> {
+    let gas_limit = gas_limit_of(gas)?;
+
+    // Phase 1 — bind every pair's context under the GIL; any bind failure
+    // aborts before a single run executes.
+    let mut contexts = Vec::with_capacity(pairs.len());
+    for (expr, vars) in &pairs {
+        let needed = expr.needed_varids().to_vec();
+        let ctx = match vars {
+            Some(dict) => {
+                let cache = expr.key_cache.get_or_init(|| {
+                    needed
+                        .iter()
+                        .map(|vid| {
+                            let name = match vid {
+                                VarId::Name(s) => s.clone(),
+                                // Braced canonical form matches VarId's
+                                // Display.
+                                VarId::Uuid(_) => vid.to_string().into(),
+                            };
+                            (vid.clone(), PyString::new(py, &name).unbind())
+                        })
+                        .collect()
+                });
+                bind_vars_cached(py, dict, cache)?
+            }
+            None => Context::with_capacity(needed.len()),
+        };
+        contexts.push(ctx);
+    }
+
+    // Phase 2 — one GIL-free pass over all runs.
+    let bytecodes: Vec<&Vec<OpCode>> = pairs.iter().map(|(e, _)| &e.bytecode).collect();
+    py.detach(|| {
+        let mut results = Vec::with_capacity(bytecodes.len());
+        for (bytecode, ctx) in bytecodes.iter().zip(&contexts) {
+            results.push(run(bytecode, ctx, gas_limit)?);
         }
         Ok::<_, VmError>(results)
     })
@@ -893,11 +960,11 @@ mod tests {
         });
     }
 
-    /// Pin `evaluate_batch` union binding: variables used by different
+    /// Pin `evaluate_shared` union binding: variables used by different
     /// expressions in one batch all resolve from the shared vars dict
     /// ([3, 5, 4] = a+b, b+c, c+a with a=1, b=2, c=3).
     #[test]
-    fn evaluate_batch_binds_union_across_expressions() {
+    fn evaluate_shared_binds_union_across_expressions() {
         Python::initialize();
         Python::attach(|py| {
             let mut objs: Vec<Py<CompiledExpression>> = Vec::new();
@@ -913,7 +980,7 @@ mod tests {
             dict.set_item("a", 1i64).unwrap();
             dict.set_item("b", 2i64).unwrap();
             dict.set_item("c", 3i64).unwrap();
-            let results = evaluate_batch(py, exprs, Some(dict), None, None).unwrap();
+            let results = evaluate_shared(py, exprs, Some(dict), None, None).unwrap();
             assert_eq!(
                 results,
                 vec![Decimal::from(3), Decimal::from(5), Decimal::from(4)]
