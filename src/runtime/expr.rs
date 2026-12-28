@@ -1018,4 +1018,58 @@ mod tests {
             assert!(table.is_empty());
         });
     }
+
+    // --- Characterization pins (binding-perf track, Task 1): the three
+    // value_to_decimal fall-through cases + the LoadVar wire format ---
+
+    #[test]
+    fn value_pin_big_int_is_exact_decimal() {
+        // int > i64::MAX: today's chain Decimal-extract converts via str — exact.
+        Python::initialize();
+        Python::attach(|py| {
+            let value = py.eval(c"2 ** 63", None, None).unwrap();
+            let got = value_to_decimal(&value, || "a".to_string()).unwrap();
+            assert_eq!(got, Decimal::from_str("9223372036854775808").unwrap());
+        });
+    }
+
+    #[test]
+    fn value_pin_non_finite_float_is_value_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            for src in [c"float('inf')", c"float('nan')"] {
+                let value = py.eval(src, None, None).unwrap();
+                let err = value_to_decimal(&value, || "a".to_string()).unwrap_err().to_string();
+                assert!(err.contains("not finite"), "{}: got {}", src.to_str().unwrap(), err);
+            }
+        });
+    }
+
+    #[test]
+    fn value_pin_str_subclass_lying_str_honored() {
+        // Raw data "xx" doesn't parse, but today's Decimal-extract calls
+        // obj.str() → the override wins. The fast-path rewrite must keep this.
+        Python::initialize();
+        Python::attach(|py| {
+            py.run(c"class S(str):\n    def __str__(self):\n        return '1.5'", None, None).unwrap();
+            let value = py.eval(c"S('xx')", None, None).unwrap();
+            let got = value_to_decimal(&value, || "a".to_string()).unwrap();
+            assert_eq!(got, Decimal::new(15, 1)); // 1.5
+        });
+    }
+
+    #[test]
+    fn bytecode_json_pin_var_wire_format() {
+        let expr = CompiledExpression {
+            key_cache: OnceLock::new(),
+            bytecode: Compiler::compile_str("b + {550e8400-e29b-41d4-a716-446655440000}", 16)
+                .unwrap(),
+            source: None,
+            max_depth: 16,
+        };
+        assert_eq!(
+            expr.to_bytecode_json().unwrap(),
+            "[{\"LoadVar\":{\"Name\":\"b\"}},{\"LoadVar\":{\"Uuid\":\"550e8400-e29b-41d4-a716-446655440000\"}},\"Add\"]"
+        );
+    }
 }
