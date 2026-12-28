@@ -1,6 +1,8 @@
 use std::fmt;
 use std::error::Error;
 
+use pyo3::PyErr;
+
 #[derive(Debug)]
 pub enum VmError {
     RuntimeError(String),
@@ -9,6 +11,9 @@ pub enum VmError {
     InvalidArgumentCount { expected: usize, got: usize },
     VariableNotFound(String),
     FunctionNotFound(String),
+    /// A user-registered callable raised. The PyErr keeps the original
+    /// exception; the Python API unwraps it verbatim.
+    PythonError(PyErr),
     InvalidDecimalConversion(String),
     Overflow(String),
     OutOfGas { limit: u64, cost: u64, remaining: u64 },
@@ -25,6 +30,7 @@ impl fmt::Display for VmError {
             }
             VmError::VariableNotFound(name) => write!(f, "Variable not found: {}", name),
             VmError::FunctionNotFound(name) => write!(f, "Function not found: {}", name),
+            VmError::PythonError(err) => write!(f, "Python error: {}", err),
             VmError::InvalidDecimalConversion(msg) => write!(f, "Invalid Decimal conversion: {}", msg),
             VmError::Overflow(msg) => write!(f, "Overflow: {}", msg),
             VmError::OutOfGas { limit, cost, remaining } => write!(
@@ -37,3 +43,9 @@ impl fmt::Display for VmError {
 }
 
 impl Error for VmError {}
+
+impl From<PyErr> for VmError {
+    fn from(err: PyErr) -> Self {
+        VmError::PythonError(err)
+    }
+}

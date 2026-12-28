@@ -1,14 +1,18 @@
 use std::collections::HashMap;
 
 use rust_decimal::Decimal;
+use pyo3::types::PyAny;
+use pyo3::Py;
 use crate::parser::ast::VarId;
 
-/// The variable half of an evaluation context. Functions are resolved by
-/// static dispatch in the VM (`vm::dispatch`) — the builtin set is
-/// compile-time static, so there is nothing to store per context.
+/// Evaluation context: the variable map plus the per-call table of
+/// user-registered callables (`functions=` kwarg). Builtins stay resolved
+/// by static dispatch in the VM (`vm::dispatch`); entries here shadow them
+/// only for names present in the table.
 #[derive(Debug)]
 pub struct Context {
     pub vars: HashMap<VarId, Decimal>,
+    pub functions: HashMap<String, Py<PyAny>>,
 }
 
 impl Context {
@@ -26,6 +30,7 @@ impl Context {
     pub fn with_capacity(n: usize) -> Self {
         Self {
             vars: HashMap::with_capacity(n),
+            functions: HashMap::new(),
         }
     }
 }

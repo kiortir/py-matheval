@@ -35,7 +35,7 @@ fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
     ))
 }
 
-fn value_to_decimal(
+pub(crate) fn value_to_decimal(
     value: &Bound<'_, pyo3::PyAny>,
     key_desc: impl Fn() -> String,
 ) -> PyResult<Decimal> {
