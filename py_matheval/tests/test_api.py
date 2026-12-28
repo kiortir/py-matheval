@@ -227,6 +227,14 @@ class TestBatchPairs:
             Decimal("2"),
         ]
 
+    def test_bind_failure_with_gas_zero_pins_two_phase_schedule(self):
+        # All binds happen before any run: a bind TypeError in pair 2 with
+        # gas=0 proves pair 1 never ran (interleaved bind→run would raise
+        # GasExhaustedError first).
+        e = CompiledExpression("a + 1")
+        with pytest.raises(TypeError, match="Unsupported value type"):
+            evaluate_batch([(e, {"a": 1}), (e, {"a": [1]})], gas=0)
+
     def test_negative_gas(self):
         with pytest.raises(ValueError, match="non-negative"):
             evaluate_batch([], gas=-1)
@@ -273,6 +281,14 @@ class TestEvaluateMany:
         assert evaluate_many(expr, [None] * 3, gas=1) == [Decimal("2")] * 3
         with pytest.raises(GasExhaustedError):
             evaluate_many(expr, [None] * 2, gas=0)
+
+    def test_bind_failure_with_gas_zero_pins_two_phase_schedule(self):
+        # All binds happen before any run: a bind TypeError in item 2 with
+        # gas=0 proves item 1 never ran (interleaved bind→run would raise
+        # GasExhaustedError first).
+        expr = CompiledExpression("a + 1")
+        with pytest.raises(TypeError, match="Unsupported value type"):
+            evaluate_many(expr, [{"a": 1}, {"a": [1]}], gas=0)
 
     def test_negative_gas(self):
         with pytest.raises(ValueError, match="non-negative"):

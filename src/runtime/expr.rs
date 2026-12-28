@@ -113,9 +113,10 @@ pub(crate) fn value_to_decimal(
         // inf/nan/exotic __str__ → legacy chain keeps today's error text.
         return legacy_value_to_decimal(value, key_desc);
     }
-    // 4. str: raw data → parse. A subclass with a lying __str__ fails here
-    // and the legacy chain honors the override.
-    if value.is_instance_of::<PyString>() {
+    // 4. exact str: raw data → parse. A str SUBCLASS goes to the legacy
+    // chain, whose obj.str() honors a __str__ override even when the raw
+    // data parses.
+    if value.is_exact_instance_of::<PyString>() {
         if let Some(s) = value.cast::<PyString>().ok().and_then(|s| s.to_cow().ok()) {
             if let Ok(d) = Decimal::from_str(&s).or_else(|_| Decimal::from_scientific(&s)) {
                 return Ok(d);
@@ -773,7 +774,7 @@ pub(crate) fn evaluate_batch(
     // aborts before a single run executes.
     let mut contexts = Vec::with_capacity(pairs.len());
     for (expr, vars) in &pairs {
-        let needed = expr.needed_varids().to_vec();
+        let needed = expr.needed_varids();
         let ctx = match vars {
             Some(dict) => {
                 let cache = expr.key_cache.get_or_init(|| {
@@ -846,7 +847,7 @@ pub(crate) fn evaluate_many(
 ) -> PyResult<Vec<Decimal>> {
     let gas_limit = gas_limit_of(gas)?;
 
-    let needed = expr.needed_varids().to_vec();
+    let needed = expr.needed_varids();
     let cache = expr.key_cache.get_or_init(|| {
         needed
             .iter()
@@ -1274,6 +1275,20 @@ mod tests {
             let value = py.eval(c"S('xx')", None, None).unwrap();
             let got = value_to_decimal(&value, || "a".to_string()).unwrap();
             assert_eq!(got, Decimal::new(15, 1)); // 1.5
+        });
+    }
+
+    #[test]
+    fn value_pin_str_subclass_raw_data_parses_override_wins() {
+        // Raw data "2" parses, but pre-rewrite behavior (Decimal-extract →
+        // obj.str()) honors the __str__ override → 3. A raw-data fast path on
+        // str subclasses would silently return 2 instead.
+        Python::initialize();
+        Python::attach(|py| {
+            py.run(c"class S(str):\n    def __str__(self):\n        return '3'", None, None).unwrap();
+            let value = py.eval(c"S('2')", None, None).unwrap();
+            let got = value_to_decimal(&value, || "a".to_string()).unwrap();
+            assert_eq!(got, Decimal::from(3));
         });
     }
 
