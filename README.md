@@ -135,7 +135,7 @@ GIL-free call — use it instead of a loop of `from_bytecode_json()`
 | `+` `-` `*` | add, subtract, multiply | |
 | `/` | division | `Decimal` division |
 | `//` `%` | floor division, modulo | |
-| `^` | power | right-associative |
+| `^` `**` | power | synonyms; right-associative |
 | `-x` `+x` | unary minus, plus | |
 | `==` `!=` `<` `<=` `>` `>=` | comparisons | |
 | `not` `and` `or` | logic | short-circuit, lowest precedence |
@@ -171,7 +171,7 @@ once the budget is spent:
 |---|---|
 | Push const, load var, jumps, comparisons, `not`, `neg` | 1 |
 | `+` `-` `*` `/` `//` `%` and function calls | 3 |
-| `^` | `1 + ⌈|exponent|⌉` |
+| `^` `**` | `1 + ⌈|exponent|⌉` |
 
 `gas` is a non-negative integer; `None` means no limit.
 
@@ -192,7 +192,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Feature | py_matheval | eval | simpleeval | asteval |
 |---|---|---|---|---|
 | Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
-| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
+| Power | `^` or `**` | `**` | `**` | `**` |
 | Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
 | Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |

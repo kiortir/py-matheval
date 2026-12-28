@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `**` as a synonym of the power operator `^`: same precedence
+  (right-associative), same gas cost (`1 + ⌈|exponent|⌉`), same
+  bytecode. `2 ** 3 ** 2 == 512`, mixed spellings chain freely
+  (`2 ** 3 ^ 2 == 512`).
+
+### Changed
+
+- **Breaking:** unary minus now binds looser than power, matching
+  Python: `-2^2` and `-2 ** 2` are `-4` (previously `4`); a unary
+  minus in the exponent works in any spelling (`2 ** -2 == 0.25`).
+- **Breaking:** number literals no longer swallow a leading minus:
+  `2-3` parses as `2 - 3` (was a parse error), `not -x` parses, and
+  spacing no longer affects semantics (`2^-2^2` == `2 ^ -2 ^ 2`,
+  both `0.0625`).
+
 ## [0.6.1] - 2026-12-17
 
 ### Changed
