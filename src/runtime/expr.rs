@@ -1,6 +1,6 @@
 use crate::compiler::{bytecode::OpCode, compile::Compiler};
 use crate::vm::context::Context;
-use crate::vm::vm::run;
+use crate::vm::vm::{run, BUILTIN_NAMES};
 use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
@@ -10,7 +10,7 @@ use pyo3::{Bound, Py, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymet
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::str::FromStr;
 use std::sync::OnceLock;
 use uuid::Uuid;
@@ -81,6 +81,72 @@ fn used_var_ids(bytecode: &[OpCode]) -> Vec<VarId> {
         }
     }
     needed
+}
+
+/// Collect the distinct function names a program calls, preserving
+/// first-use order. `Call` stores the callee as plain text, so the
+/// bind-time `functions` table matches against exactly what will run.
+fn used_calls(bytecode: &[OpCode]) -> Vec<String> {
+    let mut needed: Vec<String> = Vec::new();
+    for op in bytecode {
+        if let OpCode::Call(name, _) = op {
+            if !needed.contains(name) {
+                needed.push(name.clone());
+            }
+        }
+    }
+    needed
+}
+
+/// Grammar-shaped identifier: `[A-Za-z_][A-Za-z0-9_]*`. A `functions` key
+/// outside this shape can never match a call site; such entries are inert
+/// unless an expression actually calls them (lazy shape check, mirroring
+/// `vars`' lazy binding).
+fn is_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Build the per-call user-function table.
+///
+/// Only names the expression actually calls are required (lazy binding,
+/// same policy as `bind_vars`): entries for other names are neither
+/// validated nor inserted, so inert keys — non-string keys, wrong shapes —
+/// are ignored. A name that shadows a built-in is rejected ALWAYS, even
+/// when nothing calls it: letting one call override the builtin set would
+/// make a program's meaning depend on the caller's dict (determinism over
+/// laziness). Missing `needed` names are skipped here and surface at
+/// runtime as `FunctionNotFound`.
+fn bind_functions(
+    dict: &Bound<'_, PyDict>,
+    needed: &[String],
+) -> PyResult<HashMap<String, Py<PyAny>>> {
+    let mut table = HashMap::with_capacity(needed.len());
+    for (key, value) in dict.iter() {
+        let Ok(name) = key.extract::<&str>() else {
+            continue; // non-str keys can never match a call site
+        };
+        if BUILTIN_NAMES.contains(&name) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "function name '{}' collides with a built-in",
+                name
+            )));
+        }
+        if needed.iter().any(|n| n == name) {
+            if !is_identifier(name) {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "function name '{}' is not a valid identifier",
+                    name
+                )));
+            }
+            table.insert(name.to_string(), value.unbind());
+        }
+    }
+    Ok(table)
 }
 
 /// Build a `Context` holding only the variables an expression actually uses.
@@ -190,6 +256,9 @@ fn map_vm_error(e: VmError) -> pyo3::PyErr {
             pyo3::exceptions::PyZeroDivisionError::new_err("Division by zero")
         }
         VmError::OutOfGas { .. } => crate::GasExhaustedError::new_err(e.to_string()),
+        // A user callable's exception propagates verbatim — same type and
+        // traceback the callable raised, never wrapped in a RuntimeError.
+        VmError::PythonError(err) => err,
         other => pyo3::exceptions::PyRuntimeError::new_err(other.to_string()),
     }
 }
@@ -416,12 +485,16 @@ impl CompiledExpression {
     ///     >>> expr = CompiledExpression("a + b * 2")
     ///     >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
     ///     Decimal('11')
-    #[pyo3(signature = (vars = None, gas = None))]
+    ///     >>> expr = CompiledExpression("double(a)")
+    ///     >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
+    ///     Decimal('42')
+    #[pyo3(signature = (vars = None, gas = None, functions = None))]
     fn evaluate(
         &self,
         py: Python<'_>,
         vars: Option<Bound<'_, PyDict>>,
         gas: Option<i64>,
+        functions: Option<Bound<'_, PyDict>>,
     ) -> PyResult<Decimal> {
         let gas_limit = match gas {
             None => None,
@@ -434,7 +507,7 @@ impl CompiledExpression {
         };
 
         let needed = used_var_ids(&self.bytecode);
-        let ctx = match vars {
+        let mut ctx = match vars {
             Some(dict) => {
                 let cache = self.key_cache.get_or_init(|| {
                     needed
@@ -454,6 +527,10 @@ impl CompiledExpression {
             }
             None => Context::with_capacity(needed.len()),
         };
+        if let Some(functions) = functions {
+            let called = used_calls(&self.bytecode);
+            ctx.functions = bind_functions(&functions, &called)?;
+        }
 
         let result = py
             .detach(|| run(&self.bytecode, &ctx, gas_limit))
@@ -466,7 +543,7 @@ impl CompiledExpression {
 /// Compile and evaluate an expression in one step.
 ///
 /// Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-/// gas)`; the compiled form is not retained.
+/// gas, functions)`; the compiled form is not retained.
 ///
 /// Example:
 ///     >>> import py_matheval
@@ -474,16 +551,17 @@ impl CompiledExpression {
 ///     Decimal('1024')
 #[pyfunction]
 #[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
-#[pyo3(signature = (expression, vars = None, gas = None, max_depth = None))]
+#[pyo3(signature = (expression, vars = None, gas = None, max_depth = None, functions = None))]
 pub(crate) fn evaluate(
     py: Python<'_>,
     expression: &str,
     vars: Option<Bound<'_, PyDict>>,
     gas: Option<i64>,
     max_depth: Option<i64>,
+    functions: Option<Bound<'_, PyDict>>,
 ) -> PyResult<Decimal> {
     let compiled = CompiledExpression::new(py, expression, max_depth)?;
-    compiled.evaluate(py, vars, gas)
+    compiled.evaluate(py, vars, gas, functions)
 }
 
 /// Evaluate many compiled expressions against a single set of variables.
@@ -497,11 +575,13 @@ pub(crate) fn evaluate(
 ///     expressions: A list of `CompiledExpression` objects.
 ///     vars: Variables shared by all expressions.
 ///     gas: Gas limit renewed for each expression.
+///     functions: User callables shared by all expressions; every name any
+///         expression calls must be present, unused entries are inert.
 ///
 /// Raises:
 ///     GasExhaustedError: If any expression exceeds `gas`.
 ///     RuntimeError: If any expression fails (e.g. unknown variable).
-///     ValueError: If `gas` is negative.
+///     ValueError: If `gas` is negative or a function name shadows a built-in.
 ///
 /// Example:
 ///     >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
@@ -509,12 +589,13 @@ pub(crate) fn evaluate(
 ///     [Decimal('3'), Decimal('4')]
 #[pyfunction]
 #[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
-#[pyo3(signature = (expressions, vars = None, gas = None))]
+#[pyo3(signature = (expressions, vars = None, gas = None, functions = None))]
 pub(crate) fn evaluate_batch(
     py: Python<'_>,
     expressions: Vec<PyRef<CompiledExpression>>,
     vars: Option<Bound<'_, PyDict>>,
     gas: Option<i64>,
+    functions: Option<Bound<'_, PyDict>>,
 ) -> PyResult<Vec<Decimal>> {
     let gas_limit = match gas {
         None => None,
@@ -534,18 +615,33 @@ pub(crate) fn evaluate_batch(
     // grow with the number of names already accumulated, so a batch of N
     // distinct-name expressions paid O(N²) name comparisons before any
     // evaluation started.
-    let mut needed: Vec<VarId> = Vec::new();
-    let mut seen: std::collections::HashSet<VarId> = std::collections::HashSet::new();
-    for bytecode in &bytecodes {
-        for id in used_var_ids(bytecode) {
-            if seen.insert(id.clone()) {
-                needed.push(id);
+    let ctx = {
+        let mut needed: Vec<VarId> = Vec::new();
+        let mut seen: std::collections::HashSet<VarId> = std::collections::HashSet::new();
+        for bytecode in &bytecodes {
+            for id in used_var_ids(bytecode) {
+                if seen.insert(id.clone()) {
+                    needed.push(id);
+                }
             }
         }
-    }
-    let ctx = match vars {
-        Some(dict) => bind_vars(&dict, &needed)?,
-        None => Context::with_capacity(needed.len()),
+        let mut fn_needed: Vec<String> = Vec::new();
+        let mut fn_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for bytecode in &bytecodes {
+            for name in used_calls(bytecode) {
+                if fn_seen.insert(name.clone()) {
+                    fn_needed.push(name);
+                }
+            }
+        }
+        let mut ctx = match vars {
+            Some(dict) => bind_vars(&dict, &needed)?,
+            None => Context::with_capacity(needed.len()),
+        };
+        if let Some(functions) = functions {
+            ctx.functions = bind_functions(&functions, &fn_needed)?;
+        }
+        ctx
     };
 
     py.detach(|| {
@@ -628,7 +724,7 @@ mod tests {
             dict.set_item("b", 1i64).unwrap();
             let compiled = CompiledExpression::new(py, "a + 1", None).unwrap();
             let err = compiled
-                .evaluate(py, Some(dict), None)
+                .evaluate(py, Some(dict), None, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("Variable not found: a"), "got: {err}");
@@ -655,7 +751,7 @@ mod tests {
             dict.set_item("a", 1i64).unwrap();
             dict.set_item("b", 2i64).unwrap();
             dict.set_item("c", 3i64).unwrap();
-            let results = evaluate_batch(py, exprs, Some(dict), None).unwrap();
+            let results = evaluate_batch(py, exprs, Some(dict), None, None).unwrap();
             assert_eq!(
                 results,
                 vec![Decimal::from(3), Decimal::from(5), Decimal::from(4)]
@@ -803,7 +899,7 @@ mod tests {
                 };
                 let dict = PyDict::new(py);
                 dict.set_item(key, 10).unwrap();
-                assert_eq!(expr.evaluate(py, Some(dict.clone()), None).unwrap(), Decimal::from(11), "{label} string key must bind");
+                assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None).unwrap(), Decimal::from(11), "{label} string key must bind");
             }
             // uuid-object key binds through the object-scan fallback.
             let expr = CompiledExpression {
@@ -816,7 +912,7 @@ mod tests {
             let obj = uuid_mod.getattr("UUID").unwrap().call1((u,)).unwrap();
             let dict = PyDict::new(py);
             dict.set_item(obj, 10).unwrap();
-            assert_eq!(expr.evaluate(py, Some(dict.clone()), None).unwrap(), Decimal::from(11));
+            assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None).unwrap(), Decimal::from(11));
         });
     }
 
@@ -839,7 +935,7 @@ mod tests {
                         dict.set_item("a", 41).unwrap();
                         for _ in 0..100 {
                             let got = expr
-                                .evaluate(py, Some(dict.clone()), None)
+                                .evaluate(py, Some(dict.clone()), None, None)
                                 .unwrap();
                             assert_eq!(got, Decimal::from(42));
                         }
@@ -885,5 +981,26 @@ mod tests {
             max_depth: DEFAULT_MAX_DEPTH,
         };
         assert!(expr.variables().is_empty());
+    }
+
+    #[test]
+    fn bind_functions_rejects_builtin_collision_eagerly() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("sqrt", py.import("math").unwrap().getattr("sqrt").unwrap()).unwrap();
+            let err = bind_functions(&dict, &[]).unwrap_err();
+            assert!(err.to_string().contains("collides with a built-in"), "{err}");
+        });
+    }
+
+    #[test]
+    fn bind_functions_is_lazy_about_missing_names() {
+        Python::initialize();
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            let table = bind_functions(&dict, &["nosuch".to_string()]).unwrap();
+            assert!(table.is_empty());
+        });
     }
 }

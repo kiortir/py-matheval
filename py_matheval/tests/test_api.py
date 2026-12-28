@@ -216,3 +216,63 @@ class TestStub:
         assert "max_depth" in text
         assert "def evaluate(" in text
         assert "def variables(" in text
+
+
+class TestUserFunctions:
+    def test_basic_user_function(self):
+        assert evaluate("double(21)", functions={"double": lambda x: x * 2}) == Decimal("42")
+
+    def test_builtin_collision_raises_without_evaluating(self):
+        with pytest.raises(ValueError, match="collides with a built-in"):
+            evaluate("sqrt(4)", functions={"sqrt": lambda x: 0})
+
+    def test_unknown_function_unchanged(self):
+        with pytest.raises(RuntimeError, match="Function not found: nosuch"):
+            evaluate("nosuch(1)")
+
+    def test_zero_division_propagates_unchanged(self):
+        calls = []
+
+        def safe_div(a, b):
+            calls.append((a, b))
+            if b == 0:
+                raise ZeroDivisionError("division by zero")
+            return a / b
+
+        with pytest.raises(ZeroDivisionError):
+            evaluate("safe_div(1, 0)", functions={"safe_div": safe_div})
+        assert calls == [(Decimal("1"), Decimal("0"))]
+
+    def test_gas_boundary_around_user_call(self):
+        calls = []
+
+        def f(x):
+            calls.append(x)
+            return x
+
+        with pytest.raises(GasExhaustedError):
+            evaluate("f(1)", functions={"f": f}, gas=3)
+        assert calls == []
+        assert evaluate("f(1)", functions={"f": f}, gas=4) == Decimal("1")
+        assert calls == [Decimal("1")]
+
+    def test_bytecode_json_unchanged(self):
+        assert CompiledExpression("f(1)").to_bytecode_json() == '[{"PushConst":"1"},{"Call":["f",1]}]'
+
+    def test_class_positional_functions(self):
+        expr = CompiledExpression("double(21)")
+        assert expr.evaluate(None, None, {"double": lambda x: x * 2}) == Decimal("42")
+
+    def test_user_function_reentrancy(self):
+        def g(x):
+            return evaluate("x * 2", vars={"x": x})
+
+        assert evaluate("g(21)", functions={"g": g}) == Decimal("42")
+
+    def test_batch_binds_user_functions_across_expressions(self):
+        exprs = [CompiledExpression("double(21)"), CompiledExpression("triple(2)")]
+        got = evaluate_batch(exprs, functions={"double": lambda x: x * 2, "triple": lambda x: x * 3})
+        assert got == [Decimal("42"), Decimal("6")]
+
+    def test_inert_function_keys_ignored(self):
+        assert evaluate("1 + 1", functions={"my-fn": lambda: 0, 42: lambda: 0}) == Decimal("2")

@@ -27,6 +27,14 @@ fn call_user(func: &Py<PyAny>, args: &[Decimal], name: &str) -> Result<Decimal, 
     })
 }
 
+/// Bind-time collision table for the Python `functions=` kwarg.
+/// `dispatch`'s match is the source of truth for what a built-in is; this
+/// const exists so the binding can reject `functions` entries that would
+/// shadow a built-in before evaluation runs. Keep the two in sync.
+pub(crate) const BUILTIN_NAMES: [&str; 11] = [
+    "add", "mul", "max", "round", "sqrt", "min", "abs", "floor", "ceil", "sum", "average",
+];
+
 /// Static dispatch over the compile-time builtin set. The function table has
 /// no runtime registration API, so a `match` beats a hashed lookup and keeps
 /// `FunctionNotFound` semantics identical.
@@ -428,6 +436,8 @@ mod tests {
 
     #[test]
     fn dispatch_all_eleven_names() {
+        // The const is the bind-time collision table; it must name exactly
+        // what dispatch accepts.
         let d = |n: i64| Decimal::new(n, 0);
         let table: &[(&str, &[Decimal], Decimal)] = &[
             ("add", &[d(1), d(2)], d(3)),
@@ -444,6 +454,10 @@ mod tests {
         ];
         for (name, args, expected) in table {
             assert_eq!(dispatch(name, args).unwrap(), *expected, "dispatch({name})");
+        }
+        assert_eq!(BUILTIN_NAMES.len(), table.len());
+        for ((name, _, _), _) in table.iter().zip(BUILTIN_NAMES) {
+            assert!(BUILTIN_NAMES.contains(name), "{name} missing from BUILTIN_NAMES");
         }
         match dispatch("nosuch", &[d(1)]) {
             Err(VmError::FunctionNotFound(n)) => assert_eq!(n, "nosuch"),
