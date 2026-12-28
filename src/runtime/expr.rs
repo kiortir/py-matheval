@@ -339,6 +339,9 @@ fn gas_limit_of(gas: Option<i64>) -> PyResult<Option<u64>> {
 /// contention (measured 2026-12-29: each hand-off costs ~24 µs of wall time
 /// at 6 threads; amortization is exactly 1/chunk-size). `est_ops` upper-bounds
 /// executed ops (no loops in the language; gas only ends a run early).
+/// Calibration at 2000 ops: bench pricing workload (~15 ops) threaded ×6
+/// 26.5 → 1.32 µs/op, x12 28.1 → 1.67, single-call 2.06 → 1.14 µs/op
+/// (the unconditional detach itself cost ~0.9 µs even uncontended).
 const GIL_RELEASE_MIN_OPS: usize = 2000;
 
 fn should_release_gil(est_ops: usize, min_ops: usize, release_gil: Option<bool>) -> bool {

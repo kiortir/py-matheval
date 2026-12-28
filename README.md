@@ -26,10 +26,12 @@ arithmetic, gas metering, and nesting-depth limits, powered by Rust.
 - **Lazy conditionals** — the ternary `cond ? a : b` and its functional
   synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
   jump bytecode, no new opcodes).
-- **GIL released** during evaluation — the Rust VM runs outside the GIL, so
-  expressions from multiple Python threads can evaluate concurrently
-  (per-call granularity is dominated by thread hand-off overhead; see
-  [benchmarks/REPORT.md](benchmarks/REPORT.md)).
+- **GIL released** for large evaluations and all batch APIs — the Rust VM
+  runs outside the GIL; small single-expression runs stay under the GIL
+  (releasing it costs more than it saves at µs scale — see
+  [benchmarks/REPORT.md](benchmarks/REPORT.md)); `release_gil=True/False`
+  forces the choice per call. On free-threaded CPython (3.14t) evaluation
+  scales across threads for real.
 
 ## Installation
 
@@ -243,7 +245,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
 | Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
 | Batch API | `evaluate_batch` / `evaluate_shared` / `evaluate_many` | — | — | — |
-| GIL released | ✓ (evaluate, all batch APIs) | — | — | — |
+| GIL released | ✓ (large runs auto, all batch APIs, `release_gil=` override) | — | — | — |
 | Security model | no Python object access without `functions=` (user callables run arbitrary Python code); fixed builtin set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
 | Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
@@ -256,14 +258,14 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.60        | 5.78 | 8.02       | 19.74   |
-| compiled arithmetic       | 0.33        | 0.09 | 1.54       | 3.95    |
-| function calls (compiled) | 0.84        | 0.20 | 4.63       | 10.22   |
-| compiled pricing          | 1.30        | 0.15 | 1.92       | 5.92    |
-| threaded ×6 (eff. µs/op)  | 21.24       | 0.77 | 2.80       | 6.77    |
-| batch of 1000, private vars (µs/expr) | 2.35 | 0.23 | 2.45    | 6.19    |
-| threaded batch ×6 (µs/expr) | 3.08      | 0.93 | 3.46       | 7.87   |
-| batch of 1000, shared ctx (µs/expr) | 0.62 | 0.16 | 3.17    | 8.40    |
+| one-off arithmetic        | 1.56        | 5.90 | 8.64       | 22.17   |
+| compiled arithmetic       | 0.34        | 0.10 | 1.77       | 4.57    |
+| function calls (compiled) | 0.90        | 0.22 | 4.58       | 9.79    |
+| compiled pricing          | 1.21        | 0.15 | 1.92       | 5.91    |
+| threaded ×6 (eff. µs/op)  | 2.12        | 0.78 | 2.93       | 7.02    |
+| batch of 1000, private vars (µs/expr) | 2.83 | 0.22 | 2.55    | 6.63    |
+| threaded batch ×6 (µs/expr) | 3.26      | 0.91 | 3.49       | 7.66   |
+| batch of 1000, shared ctx (µs/expr) | 0.62 | 0.18 | 3.25    | 8.43    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -272,9 +274,11 @@ trade-offs, not raw speed.
 
 Three patterns worth reading out of these numbers:
 
-- Threads do not help per-call evaluation: splitting 1000 pricing calls
-  over 6 worker threads slows every library down — per-call hand-off and
-  the GIL detach dominate µs-scale work.
+- Threads are roughly neutral for per-call evaluation: `evaluate` releases
+  the GIL only when a run is large enough to amortize the hand-off
+  (adaptive by op count; `release_gil=` forces it), so small expressions
+  no longer pay a GIL round trip per call — before this change, threaded
+  ×6 pricing ran at 21 µs/op, now it runs at 2.1 µs/op.
 - Batching is a capability difference, and it is where the GIL release
   can pay off: one `evaluate_shared` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
@@ -298,8 +302,8 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.62 µs/expr, about 5.1× faster than simpleeval's
-batch loop over the same shared context (3.17 µs/expr). For
+variable context runs at 0.62 µs/expr, about 5.2× faster than simpleeval's
+batch loop over the same shared context (3.25 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 

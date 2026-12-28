@@ -4,7 +4,7 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 
 ## Environment
 
-- Date: 2026-12-28
+- Date: 2026-12-29
 - Machine: Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.36, CPU: 12th Gen Intel(R) Core(TM) i5-12400F
 - Logical CPUs: 12
 - Python: 3.14.2
@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.60 | 0.33 | 5.78 | **0.09** | 8.02 | 1.54 | 19.74 | 3.95 |
-| arith_vars | 2.15 | 0.64 | 6.20 | **0.14** | 7.89 | 1.45 | 21.74 | 5.10 |
-| funcs | 3.51 | 0.84 | 13.53 | **0.20** | 18.87 | 4.63 | 42.08 | 10.22 |
-| power | 1.06 | 0.33 | 4.35 | **0.09** | 5.17 | 0.66 | 11.80 | 2.08 |
-| cond | 2.62 | 0.46 | 8.21 | **0.13** | 10.42 | 1.23 | 26.29 | 4.47 |
-| logic | 3.28 | 0.63 | 11.30 | **0.12** | 12.46 | 2.05 | 34.51 | 5.72 |
-| chain60 | 12.80 | 0.35 | 37.22 | **0.09** | 109.69 | 41.26 | 220.11 | 60.97 |
-| deep100 | 35.48 | 0.34 | 132.00 | **0.09** | 287.25 | 81.47 | 538.05 | 103.54 |
-| frac | 4.90 | 2.21 | 10.09 | **0.18** | 13.37 | 2.60 | 37.75 | 8.38 |
-| pricing | 3.26 | 1.30 | 9.25 | **0.15** | 13.32 | 1.92 | 28.76 | 5.92 |
-| tiered | 3.62 | 0.57 | 18.13 | **0.15** | 22.84 | 2.95 | 49.91 | 7.28 |
-| scoring | 3.74 | 1.40 | 12.00 | **0.35** | 16.16 | 3.15 | 35.93 | 7.66 |
-| validation | 3.11 | 0.60 | 9.50 | **0.13** | 10.24 | 1.77 | 27.83 | 5.69 |
+| arith | 1.56 | 0.34 | 5.90 | **0.10** | 8.64 | 1.77 | 22.17 | 4.57 |
+| arith_vars | 2.34 | 0.69 | 6.07 | **0.15** | 7.98 | 1.63 | 24.34 | 5.63 |
+| funcs | 3.83 | 0.90 | 14.40 | **0.22** | 20.66 | 4.58 | 43.32 | 9.79 |
+| power | 1.01 | 0.30 | 4.46 | **0.09** | 4.80 | 0.63 | 10.67 | 2.07 |
+| cond | 2.43 | 0.41 | 8.01 | **0.11** | 9.37 | 1.23 | 25.08 | 4.17 |
+| logic | 3.19 | 0.56 | 10.33 | **0.12** | 12.53 | 1.87 | 32.96 | 5.63 |
+| chain60 | 12.66 | 0.29 | 34.73 | **0.09** | 102.27 | 44.48 | 222.17 | 60.26 |
+| deep100 | 33.51 | 0.30 | 140.28 | **0.08** | 266.50 | 85.14 | 476.76 | 113.04 |
+| frac | 4.79 | 2.10 | 9.43 | **0.18** | 12.41 | 2.61 | 36.19 | 8.18 |
+| pricing | 3.20 | 1.21 | 8.98 | **0.15** | 11.73 | 1.92 | 29.46 | 5.91 |
+| tiered | 3.44 | 0.49 | 17.40 | **0.16** | 20.18 | 2.93 | 50.69 | 7.88 |
+| scoring | 3.86 | 1.46 | 12.95 | **0.37** | 16.89 | 3.59 | 37.12 | 8.14 |
+| validation | 3.07 | 0.55 | 9.53 | **0.13** | 10.72 | 1.87 | 27.87 | 6.11 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.25** |
-| eval | 5.83 |
-| simpleeval | 5.84 |
-| asteval | 16.51 |
+| py_matheval | **1.35** |
+| eval | 5.90 |
+| simpleeval | 6.16 |
+| asteval | 17.72 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,10 +76,10 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **4.07** |
-| eval | 13.01 |
-| simpleeval | 16.43 |
-| asteval | 42.17 |
+| py_matheval | **3.81** |
+| eval | 13.50 |
+| simpleeval | 16.54 |
+| asteval | 41.74 |
 
 ## Throughput patterns
 
@@ -89,10 +89,10 @@ Batch is a capability difference, not just a speed one: only py_matheval ships b
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 1.30 | 21.24 | 2.35 | 3.08 | 0.62 |
-| eval | 0.15 | 0.77 | 0.23 | 0.93 | 0.16 |
-| simpleeval | 1.92 | 2.80 | 2.45 | 3.46 | 3.17 |
-| asteval | 5.92 | 6.77 | 6.19 | 7.87 | 8.40 |
+| py_matheval | 1.21 | 2.12 | 2.83 | 3.26 | 0.62 |
+| eval | 0.15 | 0.78 | 0.22 | 0.91 | 0.18 |
+| simpleeval | 1.92 | 2.93 | 2.55 | 3.49 | 3.25 |
+| asteval | 5.91 | 7.02 | 6.63 | 7.66 | 8.43 |
 
 ## Batch surfaces (100-item workload)
 
