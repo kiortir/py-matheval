@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `evaluate_many(expr, dicts, gas=None)`: evaluate one expression against
+  many variable dicts in one call. All contexts bind on the GIL, then every
+  run executes in a single GIL-free pass (O(N) contexts alive during the run
+  phase); gas renews per dict; `None` entries mean an empty context; the
+  first failure aborts the batch.
 - User-registered functions: `functions={name: callable}` on `evaluate()`,
   `evaluate_batch()`, and `CompiledExpression.evaluate()`. Lazy binding
   (only called names must be present, unused entries inert), `Decimal`

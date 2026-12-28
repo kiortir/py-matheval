@@ -6,7 +6,13 @@ from uuid import UUID
 
 import pytest
 
-from py_matheval import CompiledExpression, GasExhaustedError, evaluate, evaluate_batch
+from py_matheval import (
+    CompiledExpression,
+    GasExhaustedError,
+    evaluate,
+    evaluate_batch,
+    evaluate_many,
+)
 
 TEST_UUID = UUID("550e8400-e29b-41d4-a716-446655440000")
 TEST_UUID_KEY = "{550e8400-e29b-41d4-a716-446655440000}"
@@ -183,6 +189,46 @@ class TestBatchEvaluate:
             Decimal("81"),
             Decimal("81"),
         ]
+
+
+class TestEvaluateMany:
+    def test_basic(self):
+        expr = CompiledExpression("a * 2")
+        assert evaluate_many(expr, [{"a": 1}, {"a": 2}, {"a": 3}]) == [
+            Decimal("2"),
+            Decimal("4"),
+            Decimal("6"),
+        ]
+
+    def test_none_entry_means_empty_context(self):
+        assert evaluate_many(CompiledExpression("1 + 1"), [None, None]) == [
+            Decimal("2"),
+            Decimal("2"),
+        ]
+
+    def test_failure_aborts_batch(self):
+        expr = CompiledExpression("a + 1")
+        with pytest.raises(RuntimeError, match="Variable not found"):
+            evaluate_many(expr, [{"a": 1}, {"b": 2}])
+
+    def test_bind_failure_aborts_before_any_run(self):
+        expr = CompiledExpression("a + 1")
+        # dict 2 has a list value → bind TypeError must abort before ANY run
+        with pytest.raises(TypeError, match="Unsupported value type"):
+            evaluate_many(expr, [{"a": 1}, {"a": [1]}])
+
+    def test_gas_renews_per_item(self):
+        expr = CompiledExpression("1 + 1")  # constant-folds to 1 gas
+        assert evaluate_many(expr, [None] * 3, gas=1) == [Decimal("2")] * 3
+        with pytest.raises(GasExhaustedError):
+            evaluate_many(expr, [None] * 2, gas=0)
+
+    def test_negative_gas(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            evaluate_many(CompiledExpression("1"), [], gas=-1)
+
+    def test_empty(self):
+        assert evaluate_many(CompiledExpression("1 + 1"), []) == []
 
 
 class TestBatchDeserialize:

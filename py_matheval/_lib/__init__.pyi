@@ -9,6 +9,7 @@ __all__ = [
     "GasExhaustedError",
     "evaluate",
     "evaluate_batch",
+    "evaluate_many",
 ]
 
 @typing.final
@@ -199,4 +200,34 @@ def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typin
         >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
         >>> py_matheval.evaluate_batch(exprs, {"a": 2})
         [Decimal('3'), Decimal('4')]
+    """
+
+def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Optional[dict[typing.Any, typing.Any]]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+    r"""
+    Evaluate one expression against many variable dicts in one call.
+    
+    Every context is bound while the GIL is held, then every run executes in
+    a single GIL-free pass — one GIL release per batch instead of one per
+    dict. Semantics match calling `.evaluate(vars, gas)` on each dict in
+    order; the first failure raises and discards the whole batch.
+    
+    Args:
+        expr: The `CompiledExpression` to evaluate.
+        dicts: One variables dict per result entry; `None` entries evaluate
+            with an empty context.
+        gas: Gas limit, renewed for each dict.
+    
+    Raises:
+        GasExhaustedError: If any run exceeds `gas`.
+        RuntimeError: If any run fails (e.g. unknown variable).
+        TypeError: If any dict value cannot be converted to Decimal.
+        ValueError: If `gas` is negative.
+    
+    Note:
+        All N contexts are alive during the run phase (O(N) memory).
+    
+    Example:
+        >>> expr = CompiledExpression("a + b * 2")
+        >>> py_matheval.evaluate_many(expr, [{"a": 1, "b": 5}, {"a": 2, "b": 5}])
+        [Decimal('11'), Decimal('12')]
     """

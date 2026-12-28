@@ -322,6 +322,16 @@ fn map_vm_error(e: VmError) -> pyo3::PyErr {
     }
 }
 
+fn gas_limit_of(gas: Option<i64>) -> PyResult<Option<u64>> {
+    match gas {
+        None => Ok(None),
+        Some(g) if g >= 0 => Ok(Some(g as u64)),
+        Some(_) => Err(pyo3::exceptions::PyValueError::new_err(
+            "gas must be non-negative",
+        )),
+    }
+}
+
 /// A compiled math expression evaluated with exact `Decimal` arithmetic.
 ///
 /// The expression is compiled once; the resulting bytecode can then be
@@ -582,15 +592,7 @@ impl CompiledExpression {
         gas: Option<i64>,
         functions: Option<Bound<'_, PyDict>>,
     ) -> PyResult<Decimal> {
-        let gas_limit = match gas {
-            None => None,
-            Some(g) if g >= 0 => Some(g as u64),
-            Some(_) => {
-                return Err(pyo3::exceptions::PyValueError::new_err(
-                    "gas must be non-negative",
-                ))
-            }
-        };
+        let gas_limit = gas_limit_of(gas)?;
 
         let needed = self.needed_varids();
         let mut ctx = match vars {
@@ -734,6 +736,80 @@ pub(crate) fn evaluate_batch(
         let mut results = Vec::with_capacity(bytecodes.len());
         for bytecode in &bytecodes {
             results.push(run(bytecode, &ctx, gas_limit)?);
+        }
+        Ok::<_, VmError>(results)
+    })
+    .map_err(map_vm_error)
+}
+
+/// Evaluate one expression against many variable dicts in one call.
+///
+/// Every context is bound while the GIL is held, then every run executes in
+/// a single GIL-free pass — one GIL release per batch instead of one per
+/// dict. Semantics match calling `.evaluate(vars, gas)` on each dict in
+/// order; the first failure raises and discards the whole batch.
+///
+/// Args:
+///     expr: The `CompiledExpression` to evaluate.
+///     dicts: One variables dict per result entry; `None` entries evaluate
+///         with an empty context.
+///     gas: Gas limit, renewed for each dict.
+///
+/// Raises:
+///     GasExhaustedError: If any run exceeds `gas`.
+///     RuntimeError: If any run fails (e.g. unknown variable).
+///     TypeError: If any dict value cannot be converted to Decimal.
+///     ValueError: If `gas` is negative.
+///
+/// Note:
+///     All N contexts are alive during the run phase (O(N) memory).
+///
+/// Example:
+///     >>> expr = CompiledExpression("a + b * 2")
+///     >>> py_matheval.evaluate_many(expr, [{"a": 1, "b": 5}, {"a": 2, "b": 5}])
+///     [Decimal('11'), Decimal('12')]
+#[pyfunction]
+#[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
+#[pyo3(signature = (expr, dicts, gas = None))]
+pub(crate) fn evaluate_many(
+    py: Python<'_>,
+    expr: PyRef<'_, CompiledExpression>,
+    dicts: Vec<Option<Bound<'_, PyDict>>>,
+    gas: Option<i64>,
+) -> PyResult<Vec<Decimal>> {
+    let gas_limit = gas_limit_of(gas)?;
+
+    let needed = expr.needed_varids().to_vec();
+    let cache = expr.key_cache.get_or_init(|| {
+        needed
+            .iter()
+            .map(|vid| {
+                let name = match vid {
+                    VarId::Name(s) => s.clone(),
+                    // Braced canonical form matches VarId's Display.
+                    VarId::Uuid(_) => vid.to_string().into(),
+                };
+                (vid.clone(), PyString::new(py, &name).unbind())
+            })
+            .collect()
+    });
+
+    // Phase 1 — bind every context under the GIL; any bind failure aborts
+    // before a single run executes.
+    let mut contexts = Vec::with_capacity(dicts.len());
+    for dict in &dicts {
+        match dict {
+            Some(dict) => contexts.push(bind_vars_cached(py, dict, cache)?),
+            None => contexts.push(Context::with_capacity(needed.len())),
+        }
+    }
+
+    // Phase 2 — one GIL-free pass over all runs.
+    let bytecode = &expr.bytecode;
+    py.detach(|| {
+        let mut results = Vec::with_capacity(contexts.len());
+        for ctx in &contexts {
+            results.push(run(bytecode, ctx, gas_limit)?);
         }
         Ok::<_, VmError>(results)
     })
