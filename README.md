@@ -242,14 +242,14 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.56        | 5.77 | 8.44       | 21.57   |
-| compiled arithmetic       | 0.31        | 0.09 | 1.69       | 4.34    |
-| function calls (compiled) | 1.10        | 0.21 | 4.38       | 9.09    |
-| compiled pricing          | 1.46        | 0.15 | 2.14       | 6.12    |
-| threaded ×6 (eff. µs/op)  | 20.68       | 0.73 | 2.83       | 6.75    |
-| batch of 1000, private vars (µs/expr) | 2.37 | 0.20 | 2.54    | 6.64    |
-| threaded batch ×6 (µs/expr) | 3.14      | 0.91 | 3.48       | 7.57   |
-| batch of 1000, shared ctx (µs/expr) | 0.61 | 0.16 | 3.04    | 8.13    |
+| one-off arithmetic        | 1.60        | 5.78 | 8.02       | 19.74   |
+| compiled arithmetic       | 0.33        | 0.09 | 1.54       | 3.95    |
+| function calls (compiled) | 0.84        | 0.20 | 4.63       | 10.22   |
+| compiled pricing          | 1.30        | 0.15 | 1.92       | 5.92    |
+| threaded ×6 (eff. µs/op)  | 21.24       | 0.77 | 2.80       | 6.77    |
+| batch of 1000, private vars (µs/expr) | 2.35 | 0.23 | 2.45    | 6.19    |
+| threaded batch ×6 (µs/expr) | 3.08      | 0.93 | 3.46       | 7.87   |
+| batch of 1000, shared ctx (µs/expr) | 0.62 | 0.16 | 3.17    | 8.40    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -284,8 +284,8 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.61 µs/expr, about 5.0× faster than simpleeval's
-batch loop over the same shared context (3.04 µs/expr). For
+variable context runs at 0.62 µs/expr, about 5.1× faster than simpleeval's
+batch loop over the same shared context (3.17 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 

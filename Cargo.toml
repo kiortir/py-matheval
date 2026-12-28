@@ -21,6 +21,7 @@ logos = "0.16.2"
 lalrpop-util = "0.23.1"
 pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"], optional = true }
 serde_json = "1.0.149"
+ahash = "0.8"
 
 [features]
 default = ["extension-module"]

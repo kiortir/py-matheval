@@ -11,7 +11,7 @@ use crate::parser::ast::VarId;
 /// only for names present in the table.
 #[derive(Debug)]
 pub struct Context {
-    pub vars: HashMap<VarId, Decimal>,
+    pub vars: HashMap<VarId, Decimal, ahash::RandomState>,
     pub functions: HashMap<String, Py<PyAny>>,
 }
 
@@ -29,7 +29,7 @@ impl Context {
     /// avoiding rehash growth during binding.
     pub fn with_capacity(n: usize) -> Self {
         Self {
-            vars: HashMap::with_capacity(n),
+            vars: HashMap::with_capacity_and_hasher(n, ahash::RandomState::new()),
             functions: HashMap::new(),
         }
     }
