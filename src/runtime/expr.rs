@@ -4,7 +4,8 @@ use crate::vm::vm::{run, BUILTIN_NAMES};
 use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
-use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyString, PyType};
+use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods, PyType};
+use pyo3::sync::OnceLockExt;
 use pyo3::{Bound, Py, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymethods};
 #[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
@@ -35,7 +36,7 @@ fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
     ))
 }
 
-pub(crate) fn value_to_decimal(
+fn legacy_value_to_decimal(
     value: &Bound<'_, pyo3::PyAny>,
     key_desc: impl Fn() -> String,
 ) -> PyResult<Decimal> {
@@ -66,6 +67,63 @@ pub(crate) fn value_to_decimal(
         "Unsupported value type for key '{}': expected Decimal, int, float or str",
         key_desc()
     )))
+}
+
+static DECIMAL_TYPE: OnceLock<Option<Py<PyType>>> = OnceLock::new();
+
+/// The `decimal.Decimal` type, fetched once per process. pyo3 has no
+/// `PyDecimal` type; a failure (no decimal module — practically impossible)
+/// means the legacy chain handles Decimal values, never a panic.
+fn decimal_type(py: Python<'_>) -> Option<Bound<'_, PyType>> {
+    DECIMAL_TYPE
+        .get_or_init_py_attached(py, || {
+            py.import("decimal")
+                .and_then(|m| m.getattr("Decimal"))
+                .ok()
+                .and_then(|t| t.cast_into::<PyType>().ok())
+                .map(|t| t.unbind())
+        })
+        .as_ref()
+        .map(|t| t.bind_borrowed(py).to_owned())
+}
+
+pub(crate) fn value_to_decimal(
+    value: &Bound<'_, pyo3::PyAny>,
+    key_desc: impl Fn() -> String,
+) -> PyResult<Decimal> {
+    // 1. int (bool included): exact i64 (bool → 1/0 via __index__).
+    if value.is_instance_of::<PyInt>() {
+        if let Ok(i) = value.extract::<i64>() {
+            return Ok(Decimal::from(i));
+        }
+        // int beyond i64 → legacy chain converts via str, exact.
+        return legacy_value_to_decimal(value, key_desc);
+    }
+    // 2./3. Decimal or float: str → parse — the success path pyo3's own
+    // Decimal conversion takes, minus the doomed i64 attempt. NOT from_f64
+    // (value-changing).
+    if value.is_instance_of::<PyFloat>()
+        || decimal_type(value.py()).is_some_and(|t| value.is_instance(t.as_any()).unwrap_or(false))
+    {
+        if let Ok(s) = value.str().and_then(|s| s.to_cow().map(|c| c.into_owned())) {
+            if let Ok(d) = Decimal::from_str(&s).or_else(|_| Decimal::from_scientific(&s)) {
+                return Ok(d);
+            }
+        }
+        // inf/nan/exotic __str__ → legacy chain keeps today's error text.
+        return legacy_value_to_decimal(value, key_desc);
+    }
+    // 4. str: raw data → parse. A subclass with a lying __str__ fails here
+    // and the legacy chain honors the override.
+    if value.is_instance_of::<PyString>() {
+        if let Some(s) = value.cast::<PyString>().ok().and_then(|s| s.to_cow().ok()) {
+            if let Ok(d) = Decimal::from_str(&s).or_else(|_| Decimal::from_scientific(&s)) {
+                return Ok(d);
+            }
+        }
+        return legacy_value_to_decimal(value, key_desc);
+    }
+    legacy_value_to_decimal(value, key_desc)
 }
 
 /// Collect the distinct variable references used by a bytecode program,
