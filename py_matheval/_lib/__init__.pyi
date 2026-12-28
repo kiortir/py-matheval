@@ -21,6 +21,10 @@ class CompiledExpression:
     
     Create with `CompiledExpression(expression, max_depth=None)`, where
     `max_depth` bounds expression nesting depth (1..=1024, default 15).
+    
+    Pass `functions={"name": callable}` to any `evaluate` call to supply
+    user callables for names outside the builtin set — lazy binding,
+    `Decimal` args, built-in names rejected at bind time.
     Raises `ValueError` on parse failure, exceeded depth or out-of-range
     `max_depth`.
     
@@ -132,6 +136,16 @@ class CompiledExpression:
             RuntimeError: If a variable is not found.
             ValueError: If `gas` is negative.
         
+        Args:
+            vars: Variables the expression reads; extra keys are ignored.
+            gas: Gas budget (default unmetered).
+            functions: User callables for names outside the builtin set;
+                lazy binding, unused entries inert, built-in names rejected.
+        
+        Raises:
+            GasExhaustedError: If `gas` runs out mid-expression.
+            ValueError: If `gas` is negative, or a `functions` name shadows
+                a built-in or is not a valid identifier.
         Example:
             >>> expr = CompiledExpression("a + b * 2")
             >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
@@ -147,7 +161,7 @@ class GasExhaustedError(builtins.RuntimeError):
     """
     ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]]) -> decimal.Decimal:
+def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     
@@ -160,14 +174,14 @@ def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, ty
         Decimal('1024')
     """
 
-def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]]) -> builtins.list[decimal.Decimal]:
+def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate many compiled expressions against a single set of variables.
     
     Builds the variable context once, then runs every expression in one
     call, releasing the GIL for the whole batch. Semantics match calling
-    `.evaluate(vars, gas)` on each expression in order; the first failing
-    expression raises and discards the whole batch.
+    `.evaluate(vars, gas, functions)` on each expression in order; the first
+    failing expression raises and discards the whole batch.
     
     Args:
         expressions: A list of `CompiledExpression` objects.

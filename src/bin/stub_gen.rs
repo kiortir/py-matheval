@@ -19,6 +19,10 @@ fn main() -> Result<()> {
                         ": typing.Optional[builtins.int])",
                         ": typing.Optional[builtins.int] = None)",
                     )
+                    .replace(
+                        ": typing.Optional[dict])",
+                        ": typing.Optional[dict] = None)",
+                    )
             } else {
                 line.to_string()
             };

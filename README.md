@@ -157,7 +157,7 @@ Callables passed per call via `functions={name: callable}` on `evaluate()`,
 
 ```python
 >>> from py_matheval import evaluate
->>> evaluate("clamp(score, 0, 100)", vars={"score": 104}, functions={"clamp": min})
+>>> evaluate("clamp(score, 0, 100)", vars={"score": 104}, functions={"clamp": lambda x, lo, hi: min(max(x, lo), hi)})
 Decimal('100')
 ```
 
@@ -170,11 +170,16 @@ callable runs (its wall time is unmetered). A name that shadows a built-in
 (`sqrt`, `min`, …) raises `ValueError` at bind time even if never called.
 No keyword arguments or defaults — positional `Decimal` args only.
 
+> **Trusted code only:** a `functions=` callable executes with full Python
+> capabilities. `gas` meters the call itself (3 per call), not the
+> callable's wall time, and side effects are yours to manage. Never pass
+> untrusted callables.
+
 ### Errors
 
 | Error | Raised when |
 |---|---|
-| `ValueError` | parse error, nesting depth exceeded, invalid `max_depth`/`gas` |
+| `ValueError` | parse error, nesting depth exceeded, invalid `max_depth`/`gas`, a `functions` name that shadows a built-in or has an invalid shape |
 | `RuntimeError` | unknown variable (`Variable not found: name`) |
 | `GasExhaustedError` | gas budget exhausted (subclass of `RuntimeError`) |
 | `OverflowError` | `Decimal` overflow |
@@ -225,7 +230,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
 | Batch API | `evaluate_batch` | — | — | — |
 | GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
-| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| Security model | no Python object access without `functions=` (user callables run arbitrary Python code); fixed builtin set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
 | Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
 ## Performance
@@ -271,8 +276,10 @@ Three patterns worth reading out of these numbers:
 ### When to reach for py_matheval
 
 Choose it when exactness and bounds are the point: exact `Decimal`
-arithmetic, gas metering and nesting-depth limits, a fixed function set
-with no Python object access. `evaluate_batch` adds the rule-engine
+arithmetic, gas metering and nesting-depth limits, a fixed builtin set
+with no Python object access (`functions=` callables are the documented
+exception — trusted code, arbitrary capabilities). `evaluate_batch` adds
+the rule-engine
 pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch

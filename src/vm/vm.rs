@@ -35,9 +35,11 @@ pub(crate) const BUILTIN_NAMES: [&str; 11] = [
     "add", "mul", "max", "round", "sqrt", "min", "abs", "floor", "ceil", "sum", "average",
 ];
 
-/// Static dispatch over the compile-time builtin set. The function table has
-/// no runtime registration API, so a `match` beats a hashed lookup and keeps
-/// `FunctionNotFound` semantics identical.
+/// Static dispatch over the compile-time builtin set. This match handles
+/// builtins only; user callables live in `Context.functions` and are
+/// checked first in the `OpCode::Call` arm (per-call GIL attach there).
+/// A `match` beats a hashed lookup and keeps `FunctionNotFound` semantics
+/// identical.
 fn dispatch(name: &str, args: &[Decimal]) -> Result<Decimal, VmError> {
     match name {
         "add" => functions::add(args),

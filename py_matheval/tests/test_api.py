@@ -217,6 +217,22 @@ class TestStub:
         assert "def evaluate(" in text
         assert "def variables(" in text
 
+    def test_stub_is_valid_python_with_functions_default(self):
+        import ast
+
+        source = STUB_PATH.read_text()
+        # A stub that makes `functions` required after optional params is
+        # itself a SyntaxError — parse it instead of substring checks.
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and "functions" in [
+                a.arg for a in node.args.args
+            ]:
+                names_with_default = {
+                    a.arg for a in node.args.args[-len(node.args.defaults) :]
+                }
+                assert "functions" in names_with_default
+
 
 class TestUserFunctions:
     def test_basic_user_function(self):
@@ -276,3 +292,33 @@ class TestUserFunctions:
 
     def test_inert_function_keys_ignored(self):
         assert evaluate("1 + 1", functions={"my-fn": lambda: 0, 42: lambda: 0}) == Decimal("2")
+
+    # --- review coverage pins (final review, 2026-12-28): behavior the
+    # implementation already has, pinned per reviewer's input classes ---
+
+    def test_user_call_with_more_than_eight_args_uses_heap_path(self):
+        fn = lambda *args: len(args)  # noqa: E731
+        assert evaluate("f(1, 2, 3, 4, 5, 6, 7, 8, 9)", functions={"f": fn}) == Decimal("9")
+
+    def test_lazy_shape_check_rejects_needed_bad_identifier(self):
+        expr = CompiledExpression.from_bytecode_json('[{"Call":["my-fn",0]}]')
+        with pytest.raises(ValueError, match="not a valid identifier"):
+            expr.evaluate(functions={"my-fn": lambda: 0})
+
+    def test_non_callable_entry_raises_callable_type_error(self):
+        with pytest.raises(TypeError):
+            evaluate("f(1)", functions={"f": 5})
+
+    def test_user_traceback_is_preserved(self):
+        import traceback as tb_mod
+
+        def safe_fn(x):
+            raise ValueError("boom")
+
+        try:
+            evaluate("safe_fn(1)", functions={"safe_fn": safe_fn})
+        except ValueError as exc:
+            frames = [fr.f_code.co_name for fr, _ in tb_mod.walk_tb(exc.__traceback__)]
+            assert "safe_fn" in frames
+        else:
+            raise AssertionError("ValueError not propagated")

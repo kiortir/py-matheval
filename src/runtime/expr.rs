@@ -125,6 +125,7 @@ fn bind_functions(
     dict: &Bound<'_, PyDict>,
     needed: &[String],
 ) -> PyResult<HashMap<String, Py<PyAny>>> {
+    let needed_set: std::collections::HashSet<&str> = needed.iter().map(String::as_str).collect();
     let mut table = HashMap::with_capacity(needed.len());
     for (key, value) in dict.iter() {
         let Ok(name) = key.extract::<&str>() else {
@@ -136,7 +137,7 @@ fn bind_functions(
                 name
             )));
         }
-        if needed.iter().any(|n| n == name) {
+        if needed_set.contains(name) {
             if !is_identifier(name) {
                 return Err(pyo3::exceptions::PyValueError::new_err(format!(
                     "function name '{}' is not a valid identifier",
@@ -270,6 +271,10 @@ fn map_vm_error(e: VmError) -> pyo3::PyErr {
 ///
 /// Create with `CompiledExpression(expression, max_depth=None)`, where
 /// `max_depth` bounds expression nesting depth (1..=1024, default 15).
+///
+/// Pass `functions={"name": callable}` to any `evaluate` call to supply
+/// user callables for names outside the builtin set — lazy binding,
+/// `Decimal` args, built-in names rejected at bind time.
 /// Raises `ValueError` on parse failure, exceeded depth or out-of-range
 /// `max_depth`.
 ///
@@ -481,6 +486,16 @@ impl CompiledExpression {
     ///     RuntimeError: If a variable is not found.
     ///     ValueError: If `gas` is negative.
     ///
+    /// Args:
+    ///     vars: Variables the expression reads; extra keys are ignored.
+    ///     gas: Gas budget (default unmetered).
+    ///     functions: User callables for names outside the builtin set;
+    ///         lazy binding, unused entries inert, built-in names rejected.
+    ///
+    /// Raises:
+    ///     GasExhaustedError: If `gas` runs out mid-expression.
+    ///     ValueError: If `gas` is negative, or a `functions` name shadows
+    ///         a built-in or is not a valid identifier.
     /// Example:
     ///     >>> expr = CompiledExpression("a + b * 2")
     ///     >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
@@ -568,8 +583,8 @@ pub(crate) fn evaluate(
 ///
 /// Builds the variable context once, then runs every expression in one
 /// call, releasing the GIL for the whole batch. Semantics match calling
-/// `.evaluate(vars, gas)` on each expression in order; the first failing
-/// expression raises and discards the whole batch.
+/// `.evaluate(vars, gas, functions)` on each expression in order; the first
+/// failing expression raises and discards the whole batch.
 ///
 /// Args:
 ///     expressions: A list of `CompiledExpression` objects.
