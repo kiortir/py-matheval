@@ -3,6 +3,7 @@ use crate::parser::tokens::Tok;
 use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use std::sync::Arc;
 use uuid::Uuid;
 
 // External-token grammar: lexing lives in `tokens.rs` (logos, compile-time
@@ -124,7 +125,7 @@ Number: Decimal = {
 Var: VarId = {
     LBrace <u:Uuid> RBrace =>
         VarId::Uuid(Uuid::from_str(u).unwrap()),
-    <n:Ident> => VarId::Name(n.to_string()),
+    <n:Ident> => VarId::Name(Arc::from(n)),
 };
 
 Args: Vec<Expr> = {

@@ -1,11 +1,12 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Serialize, Deserialize)]
 pub enum VarId {
     Uuid(Uuid),
-    Name(String),
+    Name(Arc<str>),
 }
 
 impl std::fmt::Display for VarId {

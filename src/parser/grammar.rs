@@ -1,10 +1,11 @@
 // auto-generated: "lalrpop 0.23.1"
-// sha3: 2233c2eb1a7e0a76b2312f30b299a9ad5edbd1155a67d94d1189811cc78d07f1
+// sha3: 04fda6b9c2baf80ca291fe8c3812e6c7d3f1499d2b5749353a87bc8c313d337b
 use crate::parser::ast::{Expr, VarId};
 use crate::parser::tokens::Tok;
 use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use std::sync::Arc;
 use uuid::Uuid;
 #[allow(unused_extern_crates)]
 extern crate lalrpop_util as __lalrpop_util;
@@ -22,6 +23,7 @@ mod __parse__Expr {
     use lalrpop_util::ParseError;
     use rust_decimal::Decimal;
     use std::str::FromStr;
+    use std::sync::Arc;
     use uuid::Uuid;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
@@ -2297,7 +2299,7 @@ fn __action36<
     (_, n, _): (usize, &'input str, usize),
 ) -> VarId
 {
-    VarId::Name(n.to_string())
+    VarId::Name(Arc::from(n))
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_lifetimes, clippy::just_underscores_and_digits)]
