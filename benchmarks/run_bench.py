@@ -25,7 +25,8 @@ from threading import Thread
 from timeit import Timer
 from typing import Callable
 
-from py_matheval import CompiledExpression, evaluate, evaluate_batch
+from py_matheval import (CompiledExpression, evaluate, evaluate_batch, evaluate_many,
+                         evaluate_shared)
 
 LIBS: list[str] = ["py_matheval", "eval", "simpleeval", "asteval"]
 
@@ -460,13 +461,55 @@ def hetero_row() -> str:
     return "\n".join(out)
 
 
+def batch_surfaces_row() -> str:
+    """Batch surfaces section: the three batch APIs on one 100-item workload, µs/item."""
+    surf_e = CompiledExpression("qty * unit + fee")
+    surf_dicts = [{"qty": i, "unit": "1.1", "fee": 2} for i in range(100)]
+    surf_exprs = [CompiledExpression(f"qty * {i} + fee") for i in range(100)]
+    surf_shared_vars = {"qty": 3, "fee": 2}
+    surf_pairs = list(zip(surf_exprs, surf_dicts))
+    surf_many_ref = [surf_e.evaluate(d) for d in surf_dicts]
+    surf_shared_ref = evaluate_shared(surf_exprs, vars=surf_shared_vars)
+    surf_pairs_ref = evaluate_batch(surf_pairs)
+
+    runners: dict[str, Callable[[], list[Decimal]]] = {
+        "evaluate_many 1×100 dicts": lambda: evaluate_many(surf_e, surf_dicts),
+        "evaluate_shared 100 exprs × 1 dict": lambda: evaluate_shared(surf_exprs,
+                                                                      vars=surf_shared_vars),
+        "evaluate_batch 100 pairs": lambda: evaluate_batch(surf_pairs),
+    }
+    refs = [surf_many_ref, surf_shared_ref, surf_pairs_ref]
+    for (label, fn), ref in zip(runners.items(), refs):
+        got = fn()
+        if got != ref:
+            raise SystemExit(f"batch surfaces [{label}]: got {got!r}, expected {ref!r}")
+
+    per_item: dict[str, float] = {}
+    for label, fn in runners.items():
+        us = time_callable(fn) / 100.0
+        if not 0.01 <= us <= 50.0:
+            raise SystemExit(f"batch surfaces [{label}]: {us:.2f} µs/item "
+                             "outside the plausible 0.01–50 band")
+        per_item[label] = us
+
+    out = ["## Batch surfaces (100-item workload)", "",
+           "The three py_matheval batch APIs on one workload. All contexts are bound "
+           "under the GIL in one phase and evaluated detached in a second, so the "
+           "pyo3 call floor is paid once per batch and µs/item approaches pure "
+           "binding + VM cost (other libraries ship no batch API — this section is "
+           "py_matheval-only).", "",
+           "| API | µs/item |", "|---|---|"]
+    out += [f"| {label} | {_fmt(per_item[label])} |" for label in runners]
+    return "\n".join(out)
+
+
 def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
     """Throughput patterns section: one table, five usage patterns.
 
     compiled — tight loop over one fixed pricing expression (from the timed
     rows, passed in). threaded — 1000 pricing evals over 6 threads, compiled
     mode. batch1000 — 1000 distinct pricing-shape expressions via each
-    library's best batch mechanism (py_matheval's native `evaluate_batch`
+    library's best batch mechanism (py_matheval's native `evaluate_shared`
     vs a Python loop over prebuilt artifacts for the rest). batch ×6 — the
     same 1000 expressions split over 6 threads, one batch call per thread.
     batch1000 shared — the same shape over one shared 4-name context (the
@@ -554,7 +597,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
     for _, v in items:
         all_vars.update(v)
 
-    batch_ref = evaluate_batch([CompiledExpression(p) for p in batch_exprs], vars=all_vars)
+    batch_ref = evaluate_shared([CompiledExpression(p) for p in batch_exprs], vars=all_vars)
     batch_expected = math.fsum(float(r) for r in batch_ref)
 
     # Prebuilt artifacts OUTSIDE the timed region (spec: precompile everything).
@@ -571,7 +614,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
 
     batch_runners = {
         "py_matheval": lambda: math.fsum([float(r) for r in
-                                          evaluate_batch(batch_ces, vars=all_vars)]),
+                                          evaluate_shared(batch_ces, vars=all_vars)]),
         "eval": lambda: math.fsum([eval(c, batch_globals) for c in codes]),  # noqa: S307
         "simpleeval": lambda: math.fsum([se.eval(p, previously_parsed=pp)
                                          for p, pp in zip(batch_exprs, se_parsed)]),
@@ -612,7 +655,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
 
     bx6_workers = {
         "py_matheval": [(lambda cc=cc: math.fsum([float(r) for r in
-                                                  evaluate_batch(cc, vars=all_vars)]))
+                                                  evaluate_shared(cc, vars=all_vars)]))
                         for cc in chunk_ces],
         "eval": [(lambda cc=cc: math.fsum([eval(c, batch_globals) for c in cc]))  # noqa: S307
                  for cc in chunk_codes],
@@ -647,7 +690,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
     shared_exprs = [f"price * qty * (1 - disc) * (1 + tax) + {i} * unit"
                     for i in range(1000)]
 
-    shared_ref = evaluate_batch([CompiledExpression(p) for p in shared_exprs], vars=shared_vars)
+    shared_ref = evaluate_shared([CompiledExpression(p) for p in shared_exprs], vars=shared_vars)
     shared_expected = math.fsum(float(r) for r in shared_ref)
 
     shared_ces = [CompiledExpression(p) for p in shared_exprs]
@@ -663,7 +706,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
 
     shared_runners = {
         "py_matheval": lambda: math.fsum([float(r) for r in
-                                          evaluate_batch(shared_ces, vars=shared_vars)]),
+                                          evaluate_shared(shared_ces, vars=shared_vars)]),
         "eval": lambda: math.fsum([eval(c, shared_globals) for c in shared_codes]),  # noqa: S307
         "simpleeval": lambda: math.fsum([se_shared.eval(p, previously_parsed=pp)
                                          for p, pp in zip(shared_exprs, se_shared_parsed)]),
@@ -697,7 +740,7 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "×6** splits those same 1000 expressions over 6 threads with one batch call "
            "per thread — the pattern where releasing the GIL across chunks could pay off "
            "(effective µs/expr, same unit as batch1000). Measured here it does not: each "
-           "thread's `evaluate_batch` call still converts its chunk's variable values "
+           "thread's `evaluate_shared` call still converts its chunk's variable values "
            "into `Decimal` on the GIL before releasing it, so the boundary work "
            "serializes and the chunked row lands at or above the serial batch1000 "
            "number. **batch1000 shared** runs the same pricing shape with distinctness "
@@ -708,8 +751,9 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "the batch API's fast end and the private-vars batch1000 column is its worst "
            "case.", "",
            "Batch is a capability difference, not just a speed one: only py_matheval ships "
-           "a batch API (`evaluate_batch` — one crossing into Rust for the whole run, gas "
-           "renewed per expression). The other libraries have no batch API, so their best "
+           "batch APIs (`evaluate_shared` / `evaluate_batch` / `evaluate_many` — one "
+           "crossing into Rust for the whole run, gas renewed per expression or pair). "
+           "The other libraries have no batch API, so their best "
            "available batch is a Python loop over prebuilt artifacts — that loop is charged "
            "to them as part of using them, exactly as py_matheval's batch call is charged "
            "to it.", "",
@@ -785,8 +829,8 @@ CAPABILITY_MATRIX: list[tuple[str, str, str, str, str]] = [
     ("Compile once", "`CompiledExpression`", "`compile()`",
      "`parse()` + `previously_parsed`", "`parse()` + `eval(node)`"),
     ("Serialization", "pickle + bytecode JSON", "— (code objects unpicklable on 3.14)", "—", "—"),
-    ("Batch API", "`evaluate_batch`", "—", "—", "—"),
-    ("GIL released", "✓ (evaluate, evaluate_batch)", "—", "—", "—"),
+    ("Batch API", "`evaluate_batch` / `evaluate_shared` / `evaluate_many`", "—", "—", "—"),
+    ("GIL released", "✓ (evaluate, all batch APIs)", "—", "—", "—"),
     ("Security model",
      "no Python object access; fixed function set; resource limits",
      "none — empty `__builtins__` is escapable",
@@ -846,9 +890,9 @@ def _mode_label(lib: str, mode: str) -> str:
 
 
 def render_markdown(rows: list[Row], hetero_md: str,
-                    patterns_md: str, env_lines: list[str]) -> str:
-    """Render the full REPORT.md from timed rows + the two usage-pattern
-    sections (hetero batch, throughput patterns) + env header."""
+                    patterns_md: str, batch_md: str, env_lines: list[str]) -> str:
+    """Render the full REPORT.md from timed rows + the three usage-pattern
+    sections (hetero batch, throughput patterns, batch surfaces) + env header."""
     by_key = {(r.scenario_id, r.library, r.mode): r for r in rows}
     out: list[str] = []
     out.append("# py_matheval benchmark report")
@@ -887,7 +931,8 @@ def render_markdown(rows: list[Row], hetero_md: str,
                "the same shape over one shared variable context (the rule-engine "
                "pattern — distinctness inline, each name converted once per call). Batch "
                "is a capability "
-               "difference: only py_matheval ships a batch API (`evaluate_batch`); the other "
+               "difference: only py_matheval ships batch APIs (`evaluate_shared`, "
+               "`evaluate_batch`, `evaluate_many`); the other "
                "libraries' best batch is a Python loop over prebuilt artifacts.")
     out.append("")
     out.append("## Semantics note")
@@ -933,6 +978,8 @@ def render_markdown(rows: list[Row], hetero_md: str,
     out.append("")
     out.append(patterns_md)
     out.append("")
+    out.append(batch_md)
+    out.append("")
     out.append("## Capability matrix")
     out.append("")
     out.append("\"—\" = absent.")
@@ -971,7 +1018,8 @@ def main(argv: list[str]) -> int:
     by_key = {(r.scenario_id, r.library, r.mode): r.us_per_op for r in rows}
     single_us = {lib: by_key.get(("pricing", lib, "compiled")) for lib in LIBS}
     patterns_md = patterns_row(single_us)
-    REPORT_PATH.write_text(render_markdown(rows, hetero_md, patterns_md,
+    batch_md = batch_surfaces_row()
+    REPORT_PATH.write_text(render_markdown(rows, hetero_md, patterns_md, batch_md,
                                            collect_env_lines()), encoding="utf-8")
     print(f"report written: {REPORT_PATH}")
     return 0

@@ -242,14 +242,14 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.36        | 5.25 | 7.23       | 18.28   |
-| compiled arithmetic       | 0.28        | 0.08 | 1.40       | 3.76    |
-| function calls (compiled) | 1.26        | 0.18 | 3.98       | 8.65    |
-| compiled pricing          | 1.60        | 0.13 | 1.77       | 5.05    |
-| threaded ×6 (eff. µs/op)  | 18.97       | 0.71 | 2.62       | 6.21    |
-| batch of 1000, private vars (µs/expr) | 2.73 | 0.19 | 2.26    | 5.64    |
-| threaded batch ×6 (µs/expr) | 3.87      | 0.93 | 3.40       | 7.02   |
-| batch of 1000, shared ctx (µs/expr) | 0.74 | 0.14 | 2.86    | 7.27    |
+| one-off arithmetic        | 1.56        | 5.77 | 8.44       | 21.57   |
+| compiled arithmetic       | 0.31        | 0.09 | 1.69       | 4.34    |
+| function calls (compiled) | 1.10        | 0.21 | 4.38       | 9.09    |
+| compiled pricing          | 1.46        | 0.15 | 2.14       | 6.12    |
+| threaded ×6 (eff. µs/op)  | 20.68       | 0.73 | 2.83       | 6.75    |
+| batch of 1000, private vars (µs/expr) | 2.37 | 0.20 | 2.54    | 6.64    |
+| threaded batch ×6 (µs/expr) | 3.14      | 0.91 | 3.48       | 7.57   |
+| batch of 1000, shared ctx (µs/expr) | 0.61 | 0.16 | 3.04    | 8.13    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -262,7 +262,7 @@ Three patterns worth reading out of these numbers:
   over 6 worker threads slows every library down — per-call hand-off and
   the GIL detach dominate µs-scale work.
 - Batching is a capability difference, and it is where the GIL release
-  can pay off: one `evaluate_batch` call evaluates 1000 distinct
+  can pay off: one `evaluate_shared` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
   batch is a plain Python loop over prebuilt expressions. The speed
   payoff depends on the variable pattern — with a small shared context
@@ -278,14 +278,14 @@ Three patterns worth reading out of these numbers:
 Choose it when exactness and bounds are the point: exact `Decimal`
 arithmetic, gas metering and nesting-depth limits, a fixed builtin set
 with no Python object access (`functions=` callables are the documented
-exception — trusted code, arbitrary capabilities). `evaluate_batch` adds
+exception — trusted code, arbitrary capabilities). `evaluate_shared` adds
 the rule-engine
 pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.74 µs/expr, about 3.9× faster than simpleeval's
-batch loop over the same shared context (2.86 µs/expr). For
+variable context runs at 0.61 µs/expr, about 5.0× faster than simpleeval's
+batch loop over the same shared context (3.04 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 
