@@ -16,7 +16,7 @@ use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
 
-fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
+pub(crate) fn key_to_varid(key: &Bound<'_, pyo3::PyAny>) -> PyResult<VarId> {
     if let Ok(u) = key.extract::<Uuid>() {
         return Ok(VarId::Uuid(u));
     }

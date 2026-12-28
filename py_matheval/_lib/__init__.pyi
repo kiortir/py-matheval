@@ -7,6 +7,7 @@ import typing
 __all__ = [
     "CompiledExpression",
     "GasExhaustedError",
+    "VarContext",
     "evaluate",
     "evaluate_batch",
     "evaluate_many",
@@ -165,6 +166,43 @@ class GasExhaustedError(builtins.RuntimeError):
     Raised when an evaluation exceeds its gas limit.
     """
     ...
+
+@typing.final
+class VarContext:
+    r"""
+    A pre-converted variable table for repeated evaluation.
+    
+    Constructing or `update()`-ing converts every entry eagerly — values the
+    dict path would silently ignore as unused are rejected here. Evaluation
+    clones the converted table instead of re-reading Python values, so a
+    rule engine reusing one table skips conversion entirely.
+    
+    A `VarContext` is accepted anywhere a vars `dict` is accepted
+    (`CompiledExpression.evaluate`, `evaluate`, `evaluate_shared`,
+    `evaluate_batch`, `evaluate_many`). It is deliberately not a mapping and
+    is not picklable — the `dict` remains the portable form.
+    
+    Examples
+    --------
+    >>> from py_matheval import CompiledExpression, VarContext
+    >>> ctx = VarContext({"a": 1, "b": 5})
+    >>> CompiledExpression("a + b * 2").evaluate(ctx)
+    Decimal('11')
+    """
+    def new(self, data: typing.Optional[dict[typing.Any, typing.Any]] = None) -> VarContext: ...
+    def update(self, data: dict) -> None:
+        r"""
+        Merge `data` into the table, converting every entry eagerly.
+        
+        The update is atomic: if any entry fails to convert, the table is
+        left unchanged.
+        """
+    def clear(self) -> None:
+        r"""
+        Remove every entry.
+        """
+    def __len__(self) -> builtins.int: ...
+    def __repr__(self) -> builtins.str: ...
 
 def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
     r"""

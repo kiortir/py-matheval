@@ -448,3 +448,44 @@ def test_evaluate_accepts_release_gil_kw():
     assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=None) == expected
     assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=True) == expected
     assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=False) == expected
+
+
+class TestVarContext:
+    """Pre-converted variable table (Task 3)."""
+
+    def test_basic_len_repr(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 1, "b": 2.5})
+        assert len(ctx) == 2
+        assert repr(ctx) == "VarContext({'a': Decimal('1'), 'b': Decimal('2.5')})"
+        ctx.clear()
+        assert len(ctx) == 0
+        assert repr(VarContext()) == "VarContext({})"
+
+    def test_eager_rejection(self):
+        from py_matheval import VarContext
+
+        # Junk value: dict path ignores unused keys, VarContext rejects.
+        with pytest.raises(ValueError, match="Invalid numeric string"):
+            VarContext({"good": 1, "junk": "xx"})
+        # Bad key type rejects too.
+        with pytest.raises(TypeError):
+            VarContext({5: 1})
+
+    def test_failed_update_atomic(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 1})
+        with pytest.raises(TypeError):
+            ctx.update({"b": 2.0, "c": [1]})
+        assert len(ctx) == 1  # failed update must not mutate
+
+    def test_update_merges_and_clear(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 1})
+        ctx.update({"b": 2.5})
+        assert len(ctx) == 2
+        ctx.update({"a": 7})  # overwrite
+        assert len(ctx) == 2

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `VarContext(data=None)`: a pre-converted variable table. Every entry
+  converts eagerly at construction/`update()` (same rules and error
+  texts as dict binding; the update is atomic on failure). Accepted
+  anywhere a vars dict is accepted; evaluation clones the table instead
+  of re-reading Python values. Not a mapping, not picklable.
 - `evaluate_shared(expressions, vars=None, gas=None, functions=None)`:
   evaluate many expressions against one shared variable context — the
   former `evaluate_batch()` behavior (union binding, one GIL-free run
