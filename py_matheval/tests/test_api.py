@@ -437,3 +437,14 @@ class TestUserFunctions:
             assert "safe_fn" in frames
         else:
             raise AssertionError("ValueError not propagated")
+
+
+def test_evaluate_accepts_release_gil_kw():
+    assert evaluate("1 + 1", release_gil=None) == Decimal("2")
+    assert evaluate("1 + 1", release_gil=True) == Decimal("2")
+    assert evaluate("1 + 1", release_gil=False) == Decimal("2")
+    expr = CompiledExpression("a * b")
+    expected = Decimal("0.3")
+    assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=None) == expected
+    assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=True) == expected
+    assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=False) == expected

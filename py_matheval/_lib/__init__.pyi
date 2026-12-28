@@ -118,7 +118,7 @@ class CompiledExpression:
     def __eq__(self, other: builtins.object) -> builtins.bool: ...
     def __reduce__(self) -> tuple[typing.Any, tuple[builtins.str], tuple[typing.Optional[builtins.str], builtins.int]]: ...
     def __setstate__(self, state: tuple[typing.Optional[builtins.str], builtins.int]) -> None: ...
-    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> decimal.Decimal:
+    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
         r"""
         Evaluate the compiled expression.
         
@@ -155,6 +155,9 @@ class CompiledExpression:
             >>> expr = CompiledExpression("double(a)")
             >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
             Decimal('42')
+        
+        Pass `release_gil=False` to always run under the GIL, or
+        `release_gil=True` to always release it, even for small expressions.
         """
 
 class GasExhaustedError(builtins.RuntimeError):
@@ -163,7 +166,7 @@ class GasExhaustedError(builtins.RuntimeError):
     """
     ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> decimal.Decimal:
+def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     

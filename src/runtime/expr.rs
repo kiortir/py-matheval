@@ -333,6 +333,21 @@ fn gas_limit_of(gas: Option<i64>) -> PyResult<Option<u64>> {
     }
 }
 
+/// Release the GIL only when one run is expected to be worth the hand-off.
+///
+/// Per-call `py.detach` on a ~1 µs work unit is a pessimization under thread
+/// contention (measured 2026-12-29: each hand-off costs ~24 µs of wall time
+/// at 6 threads; amortization is exactly 1/chunk-size). `est_ops` upper-bounds
+/// executed ops (no loops in the language; gas only ends a run early).
+const GIL_RELEASE_MIN_OPS: usize = 2000;
+
+fn should_release_gil(est_ops: usize, min_ops: usize, release_gil: Option<bool>) -> bool {
+    match release_gil {
+        Some(v) => v,
+        None => est_ops >= min_ops,
+    }
+}
+
 /// A compiled math expression evaluated with exact `Decimal` arithmetic.
 ///
 /// The expression is compiled once; the resulting bytecode can then be
@@ -585,13 +600,17 @@ impl CompiledExpression {
     ///     >>> expr = CompiledExpression("double(a)")
     ///     >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
     ///     Decimal('42')
-    #[pyo3(signature = (vars = None, gas = None, functions = None))]
+    ///
+    /// Pass `release_gil=False` to always run under the GIL, or
+    /// `release_gil=True` to always release it, even for small expressions.
+    #[pyo3(signature = (vars = None, gas = None, functions = None, release_gil = None))]
     fn evaluate(
         &self,
         py: Python<'_>,
         vars: Option<Bound<'_, PyDict>>,
         gas: Option<i64>,
         functions: Option<Bound<'_, PyDict>>,
+        release_gil: Option<bool>,
     ) -> PyResult<Decimal> {
         let gas_limit = gas_limit_of(gas)?;
 
@@ -621,9 +640,18 @@ impl CompiledExpression {
             ctx.functions = bind_functions(&functions, &called)?;
         }
 
-        let result = py
-            .detach(|| run(&self.bytecode, &ctx, gas_limit))
-            .map_err(map_vm_error)?;
+        let result = if should_release_gil(
+            self.bytecode
+                .len()
+                .min(gas_limit.map(|g| g as usize).unwrap_or(usize::MAX)),
+            GIL_RELEASE_MIN_OPS,
+            release_gil,
+        ) {
+            py.detach(|| run(&self.bytecode, &ctx, gas_limit))
+        } else {
+            run(&self.bytecode, &ctx, gas_limit)
+        }
+        .map_err(map_vm_error)?;
 
         Ok(result)
     }
@@ -640,7 +668,7 @@ impl CompiledExpression {
 ///     Decimal('1024')
 #[pyfunction]
 #[cfg_attr(feature = "stub-gen", gen_stub_pyfunction)]
-#[pyo3(signature = (expression, vars = None, gas = None, max_depth = None, functions = None))]
+#[pyo3(signature = (expression, vars = None, gas = None, max_depth = None, functions = None, release_gil = None))]
 pub(crate) fn evaluate(
     py: Python<'_>,
     expression: &str,
@@ -648,9 +676,10 @@ pub(crate) fn evaluate(
     gas: Option<i64>,
     max_depth: Option<i64>,
     functions: Option<Bound<'_, PyDict>>,
+    release_gil: Option<bool>,
 ) -> PyResult<Decimal> {
     let compiled = CompiledExpression::new(py, expression, max_depth)?;
-    compiled.evaluate(py, vars, gas, functions)
+    compiled.evaluate(py, vars, gas, functions, release_gil)
 }
 
 /// Evaluate many compiled expressions against a single shared variable
@@ -954,7 +983,7 @@ mod tests {
             dict.set_item("b", 1i64).unwrap();
             let compiled = CompiledExpression::new(py, "a + 1", None).unwrap();
             let err = compiled
-                .evaluate(py, Some(dict), None, None)
+                .evaluate(py, Some(dict), None, None, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("Variable not found: a"), "got: {err}");
@@ -1130,7 +1159,7 @@ mod tests {
                 };
                 let dict = PyDict::new(py);
                 dict.set_item(key, 10).unwrap();
-                assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None).unwrap(), Decimal::from(11), "{label} string key must bind");
+                assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None, None).unwrap(), Decimal::from(11), "{label} string key must bind");
             }
             // uuid-object key binds through the object-scan fallback.
             let expr = CompiledExpression {
@@ -1144,7 +1173,7 @@ mod tests {
             let obj = uuid_mod.getattr("UUID").unwrap().call1((u,)).unwrap();
             let dict = PyDict::new(py);
             dict.set_item(obj, 10).unwrap();
-            assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None).unwrap(), Decimal::from(11));
+            assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None, None).unwrap(), Decimal::from(11));
         });
     }
 
@@ -1168,7 +1197,7 @@ mod tests {
                         dict.set_item("a", 41).unwrap();
                         for _ in 0..100 {
                             let got = expr
-                                .evaluate(py, Some(dict.clone()), None, None)
+                                .evaluate(py, Some(dict.clone()), None, None, None)
                                 .unwrap();
                             assert_eq!(got, Decimal::from(42));
                         }
@@ -1306,5 +1335,53 @@ mod tests {
             expr.to_bytecode_json().unwrap(),
             "[{\"LoadVar\":{\"Name\":\"b\"}},{\"LoadVar\":{\"Uuid\":\"550e8400-e29b-41d4-a716-446655440000\"}},\"Add\"]"
         );
+    }
+
+    #[test]
+    fn should_release_gil_truth_table() {
+        // Some(true) forces a release regardless of size.
+        assert!(should_release_gil(0, 2000, Some(true)));
+        assert!(should_release_gil(1, 2000, Some(true)));
+        assert!(should_release_gil(usize::MAX, 2000, Some(true)));
+        // Some(false) never releases.
+        assert!(!should_release_gil(0, 2000, Some(false)));
+        assert!(!should_release_gil(usize::MAX, 2000, Some(false)));
+        // None = auto: release iff est_ops >= min_ops, boundary inclusive.
+        assert!(!should_release_gil(1999, 2000, None));
+        assert!(should_release_gil(2000, 2000, None));
+        assert!(should_release_gil(2001, 2000, None));
+    }
+
+    #[test]
+    fn release_gil_false_keeps_result_and_gas() {
+        Python::initialize();
+        Python::attach(|py| {
+            // Hand-built: a0 + a1 + ... + a59 (LoadVars defeat constant folding).
+            let mut bytecode: Vec<OpCode> = (0..60)
+                .map(|i| OpCode::LoadVar(VarId::Name(Arc::from(format!("a{i}")))))
+                .collect();
+            bytecode.extend(std::iter::repeat_n(OpCode::Add, 59));
+            let expr = CompiledExpression {
+                key_cache: OnceLock::new(),
+                needed: OnceLock::new(),
+                bytecode,
+                source: None,
+                max_depth: 100,
+            };
+            let dict = PyDict::new(py);
+            for i in 0..60 {
+                dict.set_item(format!("a{i}"), 1).unwrap();
+            }
+            // Forced under-GIL run still enforces gas.
+            let err = expr
+                .evaluate(py, Some(dict.clone()), Some(10), None, Some(false))
+                .unwrap_err();
+            assert!(err.to_string().contains("Gas"), "{err}");
+            // Forced under-GIL run returns the same exact result.
+            let got = expr
+                .evaluate(py, Some(dict), Some(10_000), None, Some(false))
+                .unwrap();
+            assert_eq!(got, Decimal::from(60u8));
+        });
     }
 }

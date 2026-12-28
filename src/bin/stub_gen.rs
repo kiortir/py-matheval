@@ -23,6 +23,14 @@ fn main() -> Result<()> {
                         ": typing.Optional[dict])",
                         ": typing.Optional[dict] = None)",
                     )
+                    .replace(
+                        ": typing.Optional[builtins.bool],",
+                        ": typing.Optional[builtins.bool] = None,",
+                    )
+                    .replace(
+                        ": typing.Optional[builtins.bool])",
+                        ": typing.Optional[builtins.bool] = None)",
+                    )
             } else {
                 line.to_string()
             };
