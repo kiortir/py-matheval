@@ -374,6 +374,16 @@ mod lex_pins {
         assert_eq!(to_ast("2 ** 10", 1024).unwrap(), Expr::Pow(n(2), n(10)));
     }
 
+    // `not` rides the Factor level above Pow (Python parity):
+    // `not 2 ^ 2` is Not(Pow(2, 2)), previously Pow(Not(2), 2).
+    #[test]
+    fn pin_not_binds_looser_than_power() {
+        assert_eq!(
+            to_ast("not 2 ^ 2", 1024).unwrap(),
+            Expr::Not(Box::new(Expr::Pow(n(2), n(2))))
+        );
+    }
+
     // Malformed `**` must stay a parse error, never a silent misparse
     // (`2***3` lexes StarStar Star; the grammar rejects the stray Star).
     #[test]

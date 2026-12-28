@@ -136,9 +136,9 @@ GIL-free call — use it instead of a loop of `from_bytecode_json()`
 | `/` | division | `Decimal` division |
 | `//` `%` | floor division, modulo | |
 | `^` `**` | power | synonyms; right-associative |
-| `-x` `+x` | unary minus, plus | |
+| `-x` `+x` | unary minus, plus | binds looser than power (`-2^2 == -4`) |
 | `==` `!=` `<` `<=` `>` `>=` | comparisons | |
-| `not` `and` `or` | logic | short-circuit, lowest precedence |
+| `not` `and` `or` | logic | short-circuit; `and`/`or` lowest precedence; `not` binds tighter than `*` but looser than `^` (`not 2 ^ 2 == not(2^2)`) |
 | `c ? t : f` | ternary | lowest precedence |
 | `if(c, t, f)` | lazy conditional | synonym for the ternary; exactly 3 arguments |
 

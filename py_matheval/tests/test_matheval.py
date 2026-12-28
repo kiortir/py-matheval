@@ -87,6 +87,14 @@ class TestPowerSyntax:
         assert evaluate("not -a", vars={"a": -5}) == Decimal("0")
         assert evaluate("not -a", vars={"a": 0}) == Decimal("1")
 
+    def test_not_binds_looser_than_power(self):
+        # Python semantics: not (2 ** 2). Previously (not 2) ** 2, so
+        # `not 1 ^ 0` was 0 ^ 0 == 1 and `not 2 ^ -1` raised.
+        assert evaluate("not 2 ^ 2") == Decimal("0")
+        assert evaluate("not 1 ^ 0") == Decimal("0")
+        assert evaluate("not 2 ** 2") == Decimal("0")
+        assert evaluate("not 2 ^ -1") == Decimal("0")
+
     def test_mul_over_power(self):
         assert evaluate("2 * 3 ^ 2") == Decimal("18")
         assert evaluate("-2 * 3") == Decimal("-6")
@@ -355,6 +363,11 @@ class TestGas:
     def test_cheap_pow_exhausted(self):
         with pytest.raises(GasExhaustedError):
             CompiledExpression("1^1000000").evaluate(gas=1000002)
+
+    def test_double_star_same_gas_as_caret(self):
+        assert CompiledExpression("1**1000000").evaluate(gas=1000003) == Decimal("1")
+        with pytest.raises(GasExhaustedError):
+            CompiledExpression("1**1000000").evaluate(gas=1000002)
 
     def test_zero_gas(self):
         with pytest.raises(GasExhaustedError):

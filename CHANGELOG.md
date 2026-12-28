@@ -20,9 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python: `-2^2` and `-2 ** 2` are `-4` (previously `4`); a unary
   minus in the exponent works in any spelling (`2 ** -2 == 0.25`).
 - **Breaking:** number literals no longer swallow a leading minus:
-  `2-3` parses as `2 - 3` (was a parse error), `not -x` parses, and
-  spacing no longer affects semantics (`2^-2^2` == `2 ^ -2 ^ 2`,
-  both `0.0625`).
+  `2-3` parses as `2 - 3` (was a parse error), and spacing no longer
+  affects semantics (`2^-2^2` == `2 ^ -2 ^ 2`, both `0.0625`).
+- **Breaking:** `not` now binds looser than power (Python semantics):
+  `not 2 ^ 2` / `not 2 ** 2` are `not(2^2)` == `0` (previously
+  `(not 2) ^ 2`). `not -x` now parses — `not`'s operand accepts unary
+  `+`/`-`.
+- **Breaking (depth):** negative literals are now `Neg` AST nodes
+  instead of glued constants, so they nest one level deeper: `-1`
+  needs `max_depth >= 2` and `1--1` needs `>= 3` (was `2`); the
+  default `max_depth=15` is unaffected.
 
 ## [0.6.1] - 2026-12-17
 
