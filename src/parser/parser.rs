@@ -262,11 +262,12 @@ mod tests {
         }
     }
 }
-/// Characterization pins for the lexer, written against the built-in
-/// LALRPOP matcher BEFORE the logos swap (2026-12-17). They must survive
-/// the lexer replacement unchanged — the only sanctioned delta is the
-/// "Expected one of ..." suffix of parse-stage errors (it renders the
-/// internal matcher's raw regex literals today; see ledger ruling).
+/// Characterization pins for the lexer/parser. Originally written against
+/// the built-in LALRPOP matcher before the logos swap (2026-12-17); the
+/// glued-minus pins were rewritten for the 2026-12-28 Python-style change
+/// (`**` synonym of `^`, `-` always a separate token, no glued negative
+/// literals). The "Expected one of ..." suffix of parse-stage errors
+/// renders matcher internals and is never pinned.
 #[cfg(test)]
 mod lex_pins {
     use super::*;
@@ -277,24 +278,12 @@ mod lex_pins {
         Box::new(Expr::Number(Decimal::from(v)))
     }
 
-    // --- glued minus: `-?\d+...` wins over the binary `-` by longest match ---
+    // --- minus is always a separate token (2026-12-28): no glued literals ---
 
     #[test]
-    fn pin_glued_minus_digit_is_lex_error() {
-        let err = to_ast("2-3", 1024).unwrap_err();
-        assert!(
-            err.starts_with("Parse error: Unrecognized token `-3` found at 1:3"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn pin_glued_minus_two_digit_operand() {
-        let err = to_ast("100-50", 1024).unwrap_err();
-        assert!(
-            err.starts_with("Parse error: Unrecognized token `-50` found at 3:6"),
-            "{err}"
-        );
+    fn pin_subtraction_without_spaces_parses() {
+        assert_eq!(to_ast("2-3", 1024).unwrap(), Expr::Sub(n(2), n(3)));
+        assert_eq!(to_ast("100-50", 1024).unwrap(), Expr::Sub(n(100), n(50)));
     }
 
     #[test]
@@ -307,42 +296,45 @@ mod lex_pins {
 
     #[test]
     fn pin_minus_minus_number_parses() {
-        assert_eq!(to_ast("1--1", 1024).unwrap(), Expr::Sub(n(1), n(-1)));
+        // `1--1` is Sub(1, Neg(1)): the second `-` is unary, not a glued literal.
+        assert_eq!(to_ast("1--1", 1024).unwrap(), Expr::Sub(n(1), Box::new(Expr::Neg(n(1)))));
     }
 
     #[test]
     fn pin_double_minus_chain() {
         assert_eq!(
             to_ast("3--4--5", 1024).unwrap(),
-            Expr::Sub(Box::new(Expr::Sub(n(3), n(-4))), n(-5))
+            Expr::Sub(
+                Box::new(Expr::Sub(n(3), Box::new(Expr::Neg(n(4))))),
+                Box::new(Expr::Neg(n(5)))
+            )
         );
     }
 
     #[test]
-    fn pin_leading_minus_glues_into_number() {
-        assert_eq!(to_ast("-1", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
-        assert_eq!(to_ast("(-1)", 1024).unwrap(), Expr::Number(Decimal::from(-1)));
+    fn pin_leading_minus_is_unary() {
+        // Unary negation instead of glued negative literals.
+        assert_eq!(to_ast("-1", 1024).unwrap(), Expr::Neg(n(1)));
+        assert_eq!(to_ast("(-1)", 1024).unwrap(), Expr::Neg(n(1)));
         assert_eq!(
             to_ast("min(1,-2)", 1024).unwrap(),
             Expr::Call(
                 "min".to_string(),
-                vec![Expr::Number(Decimal::from(1)), Expr::Number(Decimal::from(-2))]
+                vec![Expr::Number(Decimal::from(1)), Expr::Neg(n(2))]
             )
         );
     }
 
     #[test]
     fn pin_neg_wrapped_negative_literal() {
-        assert_eq!(
-            to_ast("-(-1)", 1024).unwrap(),
-            Expr::Neg(n(-1))
-        );
+        assert_eq!(to_ast("-(-1)", 1024).unwrap(), Expr::Neg(Box::new(Expr::Neg(n(1)))));
     }
 
-    // `1--1` is Sub(1, Number(-1)) — depth 2, accepted at max_depth=2.
+    // `1--1` is Sub(1, Neg(1)) — depth 3 now; was Sub(1, Number(-1)), depth 2.
     #[test]
-    fn pin_minus_minus_depth_is_two() {
-        assert!(to_ast("1--1", 2).is_ok());
+    fn pin_minus_minus_depth_is_three() {
+        assert!(to_ast("1--1", 3).is_ok());
+        assert!(to_ast("1--1", 2).is_err());
     }
 
     // --- numbers ---
@@ -376,11 +368,14 @@ mod lex_pins {
     // suffix renders the CURRENT matcher's raw regex literals and is expected
     // to change under the logos swap (token names instead).
 
+    // `**` now lexes (StarStar), but the grammar does not know it yet —
+    // the parse error names the `**` token instead of a bare `*`.
+    // Task 2 flips this into a Pow pin once the grammar accepts StarStar.
     #[test]
-    fn pin_double_star_parse_error_prefix() {
+    fn pin_double_star_lexes_but_does_not_parse_yet() {
         let err = to_ast("2 ** 10", 1024).unwrap_err();
         assert!(
-            err.starts_with("Parse error: Unrecognized token `*` found at 3:4\nExpected one of "),
+            err.starts_with("Parse error: Unrecognized token `**` found at 2:4\nExpected one of "),
             "{err}"
         );
     }
