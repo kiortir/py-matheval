@@ -52,6 +52,46 @@ class TestArithmetic:
         assert evaluate("2 ^ 3 ^ 2") == Decimal("512")
 
 
+class TestPowerSyntax:
+    """** synonym + Python-style unary-minus/power precedence (2026-12-28 spec)."""
+
+    def test_double_star_basic(self):
+        assert evaluate("2 ** 10") == Decimal("1024")
+
+    def test_double_star_right_assoc(self):
+        assert evaluate("2 ** 3 ** 2") == Decimal("512")
+
+    def test_mixed_spellings(self):
+        assert evaluate("2 ** 3 ^ 2") == Decimal("512")
+        assert evaluate("2 ^ 3 ** 2") == Decimal("512")
+
+    def test_unary_minus_binds_looser_than_power(self):
+        assert evaluate("-2 ^ 2") == Decimal("-4")
+        assert evaluate("-2 ** 2") == Decimal("-4")
+
+    def test_negative_exponent_any_spelling(self):
+        assert evaluate("2 ^ -2") == Decimal("0.25")
+        assert evaluate("2 ** -2") == Decimal("0.25")
+        assert evaluate("2 ^ -2 ^ 2") == Decimal("0.0625")
+        assert evaluate("2^-2^2") == evaluate("2 ^ -2 ^ 2") == evaluate("2**-2**2")
+
+    def test_minus_is_always_a_token(self):
+        assert evaluate("2-3") == Decimal("-1")
+        assert evaluate("10-3-2") == Decimal("5")
+        assert evaluate("2--3") == Decimal("5")
+        assert evaluate("--1") == Decimal("1")
+        assert evaluate("5 - -3") == Decimal("8")
+
+    def test_not_takes_unary_operand(self):
+        assert evaluate("not -a", vars={"a": 5}) == Decimal("0")
+        assert evaluate("not -a", vars={"a": -5}) == Decimal("0")
+        assert evaluate("not -a", vars={"a": 0}) == Decimal("1")
+
+    def test_mul_over_power(self):
+        assert evaluate("2 * 3 ^ 2") == Decimal("18")
+        assert evaluate("-2 * 3") == Decimal("-6")
+
+
 class TestLogic:
     def test_and(self):
         assert evaluate("1 and 0") == Decimal("0")

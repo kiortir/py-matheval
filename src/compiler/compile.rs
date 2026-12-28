@@ -384,6 +384,15 @@ mod fold_pins {
     }
 
     #[test]
+    fn neg_const_folds_to_single_push() {
+        // The lexer no longer glues `-` into literals; `-1` must stay one op (gas 1).
+        assert_eq!(
+            Compiler::compile_str("-1", 512).unwrap(),
+            vec![OpCode::PushConst(Decimal::from(-1))]
+        );
+    }
+
+    #[test]
     fn logic_ops_never_fold() {
         // decision 4: short-circuit semantics stay runtime even on constants.
         // `1 and 1` desugars to `1 ? (1 ? 1 : 0) : 0` — the lazy ternary

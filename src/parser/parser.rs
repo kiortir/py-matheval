@@ -368,14 +368,19 @@ mod lex_pins {
     // suffix renders the CURRENT matcher's raw regex literals and is expected
     // to change under the logos swap (token names instead).
 
-    // `**` now lexes (StarStar), but the grammar does not know it yet —
-    // the parse error names the `**` token instead of a bare `*`.
-    // Task 2 flips this into a Pow pin once the grammar accepts StarStar.
+    // Post-2026-12-28 grammar: `**` is a synonym of `^` (same Pow node).
     #[test]
-    fn pin_double_star_lexes_but_does_not_parse_yet() {
-        let err = to_ast("2 ** 10", 1024).unwrap_err();
+    fn pin_double_star_is_power() {
+        assert_eq!(to_ast("2 ** 10", 1024).unwrap(), Expr::Pow(n(2), n(10)));
+    }
+
+    // Malformed `**` must stay a parse error, never a silent misparse
+    // (`2***3` lexes StarStar Star; the grammar rejects the stray Star).
+    #[test]
+    fn pin_malformed_triple_star_is_parse_error() {
+        let err = to_ast("2***3", 1024).unwrap_err();
         assert!(
-            err.starts_with("Parse error: Unrecognized token `**` found at 2:4\nExpected one of "),
+            err.starts_with("Parse error: Unrecognized token `*` found at 3:4\nExpected one of "),
             "{err}"
         );
     }
