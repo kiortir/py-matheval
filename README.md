@@ -105,12 +105,12 @@ expr.to_bytecode_json()                   # JSON array of bytecode ops
 ## API overview
 
 ```python
-evaluate(expression, vars=None, gas=None, max_depth=None) -> Decimal
-evaluate_batch(expressions, vars=None, gas=None) -> list[Decimal]
+evaluate(expression, vars=None, gas=None, max_depth=None, functions=None) -> Decimal
+evaluate_batch(expressions, vars=None, gas=None, functions=None) -> list[Decimal]
 
 class CompiledExpression:
     CompiledExpression(expression, max_depth=None)
-    evaluate(vars=None, gas=None) -> Decimal
+    evaluate(vars=None, gas=None, functions=None) -> Decimal
     variables() -> list[str]
     to_bytecode_json() -> str
     @classmethod
@@ -149,6 +149,26 @@ Comparison and logic operators return `Decimal` `1`/`0`.
 `min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`,
 `mul`, `round` — all variadic where it makes sense, e.g.
 `min(3, 1, 2)`, `sum(1, 2, 3)`, `average(2, 4)`.
+
+### User functions
+
+Callables passed per call via `functions={name: callable}` on `evaluate()`,
+`evaluate_batch()`, and `CompiledExpression.evaluate()`:
+
+```python
+>>> from py_matheval import evaluate
+>>> evaluate("clamp(score, 0, 100)", vars={"score": 104}, functions={"clamp": min})
+Decimal('100')
+```
+
+Binding is lazy like `vars`: only names the expression actually calls must
+be present, unused entries are ignored. Arguments arrive as
+`decimal.Decimal`; the return value is converted like a variable value
+(`Decimal`, `int`, `float`, numeric `str`). Exceptions raised by your
+callable propagate unchanged. Each call costs 3 gas, deducted before the
+callable runs (its wall time is unmetered). A name that shadows a built-in
+(`sqrt`, `min`, …) raises `ValueError` at bind time even if never called.
+No keyword arguments or defaults — positional `Decimal` args only.
 
 ### Errors
 
@@ -197,7 +217,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
 | Variables | `vars` dict | globals dict | `names` dict | symtable |
-| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) + per-call user functions (`functions=`) | any Python callable | user whitelist dict | built-ins + symtable injection |
 | Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
 | Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
 | Gas & depth limits | `gas=`, `max_depth=` | — | — | — |

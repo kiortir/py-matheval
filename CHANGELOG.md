@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- User-registered functions: `functions={name: callable}` on `evaluate()`,
+  `evaluate_batch()`, and `CompiledExpression.evaluate()`. Lazy binding
+  (only called names must be present, unused entries inert), `Decimal`
+  args, return values converted like variable values, user exceptions
+  propagate unchanged; a name shadowing a built-in raises `ValueError`
+  at bind time; each call costs 3 gas before the callable runs;
+  bytecode serialization unchanged.
 - `**` as a synonym of the power operator `^`: same precedence
   (right-associative), same gas cost (`1 + ⌈|exponent|⌉`), same
   bytecode. `2 ** 3 ** 2 == 512`, mixed spellings chain freely

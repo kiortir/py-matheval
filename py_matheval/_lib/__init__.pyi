@@ -112,7 +112,7 @@ class CompiledExpression:
     def __eq__(self, other: builtins.object) -> builtins.bool: ...
     def __reduce__(self) -> tuple[typing.Any, tuple[builtins.str], tuple[typing.Optional[builtins.str], builtins.int]]: ...
     def __setstate__(self, state: tuple[typing.Optional[builtins.str], builtins.int]) -> None: ...
-    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> decimal.Decimal:
         r"""
         Evaluate the compiled expression.
         
@@ -136,6 +136,9 @@ class CompiledExpression:
             >>> expr = CompiledExpression("a + b * 2")
             >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
             Decimal('11')
+            >>> expr = CompiledExpression("double(a)")
+            >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
+            Decimal('42')
         """
 
 class GasExhaustedError(builtins.RuntimeError):
@@ -144,12 +147,12 @@ class GasExhaustedError(builtins.RuntimeError):
     """
     ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]]) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     
     Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-    gas)`; the compiled form is not retained.
+    gas, functions)`; the compiled form is not retained.
     
     Example:
         >>> import py_matheval
@@ -157,7 +160,7 @@ def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, ty
         Decimal('1024')
     """
 
-def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]]) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate many compiled expressions against a single set of variables.
     
@@ -170,11 +173,13 @@ def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typin
         expressions: A list of `CompiledExpression` objects.
         vars: Variables shared by all expressions.
         gas: Gas limit renewed for each expression.
+        functions: User callables shared by all expressions; every name any
+            expression calls must be present, unused entries are inert.
     
     Raises:
         GasExhaustedError: If any expression exceeds `gas`.
         RuntimeError: If any expression fails (e.g. unknown variable).
-        ValueError: If `gas` is negative.
+        ValueError: If `gas` is negative or a function name shadows a built-in.
     
     Example:
         >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
