@@ -351,6 +351,16 @@ pub struct CompiledExpression {
     /// vars: `dict.get_item` on a reused `PyString` skips re-hashing and the
     /// temp-string allocation a fresh `&str` key would pay on every call.
     key_cache: OnceLock<Vec<(VarId, Py<PyString>)>>,
+    /// LoadVar targets, computed once on first `evaluate`. Binding paths
+    /// clone from this slice (refcount bumps on `VarId::Name`) instead of
+    /// rescanning the bytecode per call.
+    needed: OnceLock<Vec<VarId>>,
+}
+
+impl CompiledExpression {
+    fn needed_varids(&self) -> &[VarId] {
+        self.needed.get_or_init(|| used_var_ids(&self.bytecode))
+    }
 }
 
 #[cfg_attr(feature = "stub-gen", gen_stub_pymethods)]
@@ -388,6 +398,7 @@ impl CompiledExpression {
             source: Some(expression.to_string()),
             max_depth: max_depth as usize,
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
         })
     }
 
@@ -420,6 +431,7 @@ impl CompiledExpression {
             source: None,
             max_depth: DEFAULT_MAX_DEPTH,
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
         })
     }
 
@@ -463,6 +475,7 @@ impl CompiledExpression {
                 source: None,
                 max_depth: DEFAULT_MAX_DEPTH,
                 key_cache: OnceLock::new(),
+                needed: OnceLock::new(),
             })
             .collect())
     }
@@ -579,7 +592,7 @@ impl CompiledExpression {
             }
         };
 
-        let needed = used_var_ids(&self.bytecode);
+        let needed = self.needed_varids();
         let mut ctx = match vars {
             Some(dict) => {
                 let cache = self.key_cache.get_or_init(|| {
@@ -969,6 +982,7 @@ mod tests {
                     source: None,
                     max_depth: 16,
                     key_cache: OnceLock::new(),
+                    needed: OnceLock::new(),
                 };
                 let dict = PyDict::new(py);
                 dict.set_item(key, 10).unwrap();
@@ -980,6 +994,7 @@ mod tests {
                 source: None,
                 max_depth: 16,
                 key_cache: OnceLock::new(),
+                needed: OnceLock::new(),
             };
             let uuid_mod = py.import("uuid").unwrap();
             let obj = uuid_mod.getattr("UUID").unwrap().call1((u,)).unwrap();
@@ -999,6 +1014,7 @@ mod tests {
             source: None,
             max_depth: 16,
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
         };
         std::thread::scope(|s| {
             for _ in 0..2 {
@@ -1022,6 +1038,7 @@ mod tests {
     fn variables_sorted_unique() {
         let expr = CompiledExpression {
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
             bytecode: vec![
                 OpCode::LoadVar(VarId::Name(Arc::from("b"))),
                 OpCode::PushConst(Decimal::from(1)),
@@ -1049,6 +1066,7 @@ mod tests {
     fn variables_empty() {
         let expr = CompiledExpression {
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
             bytecode: vec![OpCode::PushConst(Decimal::from(2))],
             source: None,
             max_depth: DEFAULT_MAX_DEPTH,
@@ -1120,6 +1138,7 @@ mod tests {
     fn bytecode_json_pin_var_wire_format() {
         let expr = CompiledExpression {
             key_cache: OnceLock::new(),
+            needed: OnceLock::new(),
             bytecode: Compiler::compile_str("b + {550e8400-e29b-41d4-a716-446655440000}", 16)
                 .unwrap(),
             source: None,
