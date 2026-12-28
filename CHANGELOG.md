@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   phase); gas renews per dict; `None` entries mean an empty context; the
   first failure aborts the batch.
 - User-registered functions: `functions={name: callable}` on `evaluate()`,
-  `evaluate_batch()`, and `CompiledExpression.evaluate()`. Lazy binding
+  `evaluate_shared()`, and `CompiledExpression.evaluate()`. Lazy binding
   (only called names must be present, unused entries inert), `Decimal`
   args, return values converted like variable values, user exceptions
   propagate unchanged; a name shadowing a built-in raises `ValueError`

@@ -106,7 +106,9 @@ expr.to_bytecode_json()                   # JSON array of bytecode ops
 
 ```python
 evaluate(expression, vars=None, gas=None, max_depth=None, functions=None) -> Decimal
-evaluate_batch(expressions, vars=None, gas=None, functions=None) -> list[Decimal]
+evaluate_many(expr, dicts, gas=None) -> list[Decimal]
+evaluate_shared(expressions, vars=None, gas=None, functions=None) -> list[Decimal]
+evaluate_batch(pairs, gas=None) -> list[Decimal]
 
 class CompiledExpression:
     CompiledExpression(expression, max_depth=None)
@@ -121,9 +123,21 @@ class CompiledExpression:
 exception GasExhaustedError(RuntimeError)
 ```
 
-`evaluate_batch()` builds the variable context once and evaluates many
-`CompiledExpression` objects in a single call with the GIL released —
-the fast path for bulk workloads. Gas is renewed for each expression.
+The three batch forms all bind every variable context on the GIL and then
+run the whole batch in a single GIL-free pass — one Python→Rust call and
+one GIL release per batch. Gas is renewed per item; the first failure
+aborts the batch.
+
+- `evaluate_many(expr, dicts)` — one expression against many variable
+  dicts; `None` entries mean an empty context. Keeps one context alive per
+  dict, so a very large batch is O(N) memory during the run phase.
+- `evaluate_shared(expressions, vars=...)` — many expressions against one
+  shared context; the context holds the union of all expressions' needed
+  names (the rule-engine pattern, the former `evaluate_batch()` form).
+- `evaluate_batch(pairs)` — `(expression, vars)` pairs, each bound against
+  its own context; per-pair binding reuses each expression's cached needed
+  names. Same O(N) contexts note as `evaluate_many()`.
+
 `from_bytecode_json_batch()` deserializes many JSON strings in one
 GIL-free call — use it instead of a loop of `from_bytecode_json()`
 (especially from threads).
@@ -153,7 +167,7 @@ Comparison and logic operators return `Decimal` `1`/`0`.
 ### User functions
 
 Callables passed per call via `functions={name: callable}` on `evaluate()`,
-`evaluate_batch()`, and `CompiledExpression.evaluate()`:
+`evaluate_shared()`, and `CompiledExpression.evaluate()`:
 
 ```python
 >>> from py_matheval import evaluate
@@ -228,8 +242,8 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
 | Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
 | Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
-| Batch API | `evaluate_batch` | — | — | — |
-| GIL released | ✓ (evaluate, evaluate_batch) | — | — | — |
+| Batch API | `evaluate_batch` / `evaluate_shared` / `evaluate_many` | — | — | — |
+| GIL released | ✓ (evaluate, all batch APIs) | — | — | — |
 | Security model | no Python object access without `functions=` (user callables run arbitrary Python code); fixed builtin set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
 | Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
