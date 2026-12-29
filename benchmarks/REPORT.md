@@ -112,20 +112,20 @@ The py_matheval batch APIs — plus the shared surface backed by a pre-converted
 | Feature | py_matheval | eval | simpleeval | asteval |
 |---|---|---|---|---|
 | Operators `+ - * / // %` | ✓ | ✓ | ✓ | ✓ |
-| Power | `^` only (`**` unsupported) | `**` | `**` | `**` |
+| Power | `^` or `**` | `**` | `**` | `**` |
 | Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
 | Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
-| Variables | `vars` dict | globals dict | `names` dict | symtable |
-| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) | any Python callable | user whitelist dict | built-ins + symtable injection |
+| Variables | `vars` dict or `VarContext` | globals dict | `names` dict | symtable |
+| Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) + per-call user functions (`functions=`) | any Python callable | user whitelist dict | built-ins + symtable injection |
 | Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
 | Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
 | Gas & depth limits | `gas=`, `max_depth=` | — | — | — |
 | Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
 | Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
 | Batch API | `evaluate_batch` / `evaluate_shared` / `evaluate_many` | — | — | — |
-| GIL released | ✓ (batch APIs; single runs via `release_gil=True`) | — | — | — |
-| Security model | no Python object access; fixed function set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
+| GIL released | ✓ (all batch APIs; single runs via explicit `release_gil=True`) | — | — | — |
+| Security model | no Python object access without `functions=` (user callables run arbitrary Python code); fixed builtin set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
 | Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
 ## Reproducing
