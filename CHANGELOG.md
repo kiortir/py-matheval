@@ -59,8 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `from_bytecode_json[_batch]`) no longer release the GIL. Batch APIs
   (`evaluate_batch`, `evaluate_shared`, `evaluate_many`) keep their
   documented two-phase contract: bind on the GIL, run the whole batch in
-  one GIL-free pass. See
-  `docs/superpowers/specs/2026-12-29-explicit-gil-release-design.md`.
+  one GIL-free pass — the adaptive release heuristic is gone, and
+  whether the GIL is held is decided explicitly at each call site.
 - **Perf:** variable binding dispatches on the Python value type before any
   conversion attempt (`Decimal`/`float` no longer pay a doomed `i64`
   extraction), the needed-variable list is computed once per
