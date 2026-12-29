@@ -25,8 +25,8 @@ from threading import Thread
 from timeit import Timer
 from typing import Callable
 
-from py_matheval import (CompiledExpression, evaluate, evaluate_batch, evaluate_many,
-                         evaluate_shared)
+from py_matheval import (CompiledExpression, VarContext, evaluate, evaluate_batch,
+                         evaluate_many, evaluate_shared)
 
 LIBS: list[str] = ["py_matheval", "eval", "simpleeval", "asteval"]
 
@@ -462,23 +462,28 @@ def hetero_row() -> str:
 
 
 def batch_surfaces_row() -> str:
-    """Batch surfaces section: the three batch APIs on one 100-item workload, µs/item."""
+    """Batch surfaces section: the batch APIs (plus the VarContext variant of
+    the shared surface) on one 100-item workload, µs/item."""
     surf_e = CompiledExpression("qty * unit + fee")
     surf_dicts = [{"qty": i, "unit": "1.1", "fee": 2} for i in range(100)]
     surf_exprs = [CompiledExpression(f"qty * {i} + fee") for i in range(100)]
     surf_shared_vars = {"qty": 3, "fee": 2}
+    surf_shared_ctx = VarContext(surf_shared_vars)
     surf_pairs = list(zip(surf_exprs, surf_dicts))
     surf_many_ref = [surf_e.evaluate(d) for d in surf_dicts]
     surf_shared_ref = evaluate_shared(surf_exprs, vars=surf_shared_vars)
+    surf_ctx_ref = evaluate_shared(surf_exprs, vars=surf_shared_ctx)
     surf_pairs_ref = evaluate_batch(surf_pairs)
 
     runners: dict[str, Callable[[], list[Decimal]]] = {
         "evaluate_many 1×100 dicts": lambda: evaluate_many(surf_e, surf_dicts),
         "evaluate_shared 100 exprs × 1 dict": lambda: evaluate_shared(surf_exprs,
                                                                       vars=surf_shared_vars),
+        "evaluate_shared 100 exprs × 1 VarContext": lambda: evaluate_shared(
+            surf_exprs, vars=surf_shared_ctx),
         "evaluate_batch 100 pairs": lambda: evaluate_batch(surf_pairs),
     }
-    refs = [surf_many_ref, surf_shared_ref, surf_pairs_ref]
+    refs = [surf_many_ref, surf_shared_ref, surf_ctx_ref, surf_pairs_ref]
     for (label, fn), ref in zip(runners.items(), refs):
         got = fn()
         if got != ref:
@@ -493,11 +498,17 @@ def batch_surfaces_row() -> str:
         per_item[label] = us
 
     out = ["## Batch surfaces (100-item workload)", "",
-           "The three py_matheval batch APIs on one workload. All contexts are bound "
-           "under the GIL in one phase and evaluated detached in a second, so the "
-           "pyo3 call floor is paid once per batch and µs/item approaches pure "
-           "binding + VM cost (other libraries ship no batch API — this section is "
-           "py_matheval-only).", "",
+           "The py_matheval batch APIs — plus the shared surface backed by a "
+           "pre-converted `VarContext` instead of a dict — on one workload. All "
+           "contexts are bound under the GIL in one phase and evaluated detached "
+           "in a second, so the pyo3 call floor is paid once per batch and "
+           "µs/item approaches pure binding + VM cost. A `VarContext` skips "
+           "per-call value conversion entirely; on this surface the dict's "
+           "one-time-per-call conversion is already amortized over 100 items, so "
+           "the two shared rows sit close together — the VarContext win is on "
+           "repeated single `.evaluate()` calls, where a dict re-converts every "
+           "value every call (other libraries ship no batch API — this section "
+           "is py_matheval-only).", "",
            "| API | µs/item |", "|---|---|"]
     out += [f"| {label} | {_fmt(per_item[label])} |" for label in runners]
     return "\n".join(out)

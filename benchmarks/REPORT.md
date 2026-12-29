@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.56 | 0.34 | 5.90 | **0.10** | 8.64 | 1.77 | 22.17 | 4.57 |
-| arith_vars | 2.34 | 0.69 | 6.07 | **0.15** | 7.98 | 1.63 | 24.34 | 5.63 |
-| funcs | 3.83 | 0.90 | 14.40 | **0.22** | 20.66 | 4.58 | 43.32 | 9.79 |
-| power | 1.01 | 0.30 | 4.46 | **0.09** | 4.80 | 0.63 | 10.67 | 2.07 |
-| cond | 2.43 | 0.41 | 8.01 | **0.11** | 9.37 | 1.23 | 25.08 | 4.17 |
-| logic | 3.19 | 0.56 | 10.33 | **0.12** | 12.53 | 1.87 | 32.96 | 5.63 |
-| chain60 | 12.66 | 0.29 | 34.73 | **0.09** | 102.27 | 44.48 | 222.17 | 60.26 |
-| deep100 | 33.51 | 0.30 | 140.28 | **0.08** | 266.50 | 85.14 | 476.76 | 113.04 |
-| frac | 4.79 | 2.10 | 9.43 | **0.18** | 12.41 | 2.61 | 36.19 | 8.18 |
-| pricing | 3.20 | 1.21 | 8.98 | **0.15** | 11.73 | 1.92 | 29.46 | 5.91 |
-| tiered | 3.44 | 0.49 | 17.40 | **0.16** | 20.18 | 2.93 | 50.69 | 7.88 |
-| scoring | 3.86 | 1.46 | 12.95 | **0.37** | 16.89 | 3.59 | 37.12 | 8.14 |
-| validation | 3.07 | 0.55 | 9.53 | **0.13** | 10.72 | 1.87 | 27.87 | 6.11 |
+| arith | 1.55 | 0.29 | 5.55 | **0.09** | 7.90 | 1.49 | 19.11 | 3.52 |
+| arith_vars | 1.98 | 0.57 | 5.40 | **0.13** | 8.79 | 1.57 | 21.74 | 4.61 |
+| funcs | 3.29 | 0.81 | 12.70 | **0.19** | 18.14 | 4.05 | 39.11 | 8.67 |
+| power | 0.95 | 0.28 | 4.03 | **0.08** | 4.36 | 0.56 | 9.98 | 1.88 |
+| cond | 2.26 | 0.39 | 7.19 | **0.11** | 8.67 | 1.18 | 21.31 | 3.85 |
+| logic | 2.86 | 0.49 | 9.85 | **0.10** | 11.13 | 1.77 | 28.81 | 5.05 |
+| chain60 | 11.95 | 0.28 | 31.22 | **0.08** | 95.23 | 44.90 | 197.72 | 51.70 |
+| deep100 | 31.42 | 0.26 | 130.24 | **0.08** | 230.34 | 70.28 | 436.37 | 90.56 |
+| frac | 4.55 | 2.00 | 8.18 | **0.15** | 11.95 | 2.39 | 31.93 | 7.48 |
+| pricing | 3.02 | 1.00 | 7.94 | **0.13** | 11.15 | 1.84 | 25.87 | 4.82 |
+| tiered | 3.24 | 0.44 | 15.88 | **0.13** | 19.26 | 2.60 | 41.20 | 6.70 |
+| scoring | 3.56 | 1.20 | 11.09 | **0.33** | 15.26 | 3.02 | 32.56 | 7.31 |
+| validation | 2.90 | 0.56 | 8.59 | **0.11** | 10.47 | 1.67 | 24.97 | 5.19 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.35** |
-| eval | 5.90 |
-| simpleeval | 6.16 |
-| asteval | 17.72 |
+| py_matheval | **1.17** |
+| eval | 5.54 |
+| simpleeval | 5.75 |
+| asteval | 15.97 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,10 +76,10 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **3.81** |
-| eval | 13.50 |
-| simpleeval | 16.54 |
-| asteval | 41.74 |
+| py_matheval | **3.59** |
+| eval | 12.53 |
+| simpleeval | 15.31 |
+| asteval | 39.47 |
 
 ## Throughput patterns
 
@@ -89,20 +89,21 @@ Batch is a capability difference, not just a speed one: only py_matheval ships b
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 1.21 | 2.12 | 2.83 | 3.26 | 0.62 |
-| eval | 0.15 | 0.78 | 0.22 | 0.91 | 0.18 |
-| simpleeval | 1.92 | 2.93 | 2.55 | 3.49 | 3.25 |
-| asteval | 5.91 | 7.02 | 6.63 | 7.66 | 8.43 |
+| py_matheval | 1.00 | 1.95 | 2.19 | 2.80 | 0.54 |
+| eval | 0.13 | 0.71 | 0.20 | 0.86 | 0.15 |
+| simpleeval | 1.84 | 2.65 | 2.29 | 3.22 | 2.79 |
+| asteval | 4.82 | 6.20 | 5.81 | 6.84 | 7.11 |
 
 ## Batch surfaces (100-item workload)
 
-The three py_matheval batch APIs on one workload. All contexts are bound under the GIL in one phase and evaluated detached in a second, so the pyo3 call floor is paid once per batch and µs/item approaches pure binding + VM cost (other libraries ship no batch API — this section is py_matheval-only).
+The py_matheval batch APIs — plus the shared surface backed by a pre-converted `VarContext` instead of a dict — on one workload. All contexts are bound under the GIL in one phase and evaluated detached in a second, so the pyo3 call floor is paid once per batch and µs/item approaches pure binding + VM cost. A `VarContext` skips per-call value conversion entirely; on this surface the dict's one-time-per-call conversion is already amortized over 100 items, so the two shared rows sit close together — the VarContext win is on repeated single `.evaluate()` calls, where a dict re-converts every value every call (other libraries ship no batch API — this section is py_matheval-only).
 
 | API | µs/item |
 |---|---|
-| evaluate_many 1×100 dicts | 0.47 |
-| evaluate_shared 100 exprs × 1 dict | 0.31 |
-| evaluate_batch 100 pairs | 0.44 |
+| evaluate_many 1×100 dicts | 0.40 |
+| evaluate_shared 100 exprs × 1 dict | 0.28 |
+| evaluate_shared 100 exprs × 1 VarContext | 0.27 |
+| evaluate_batch 100 pairs | 0.38 |
 
 ## Capability matrix
 

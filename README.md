@@ -107,20 +107,26 @@ expr.to_bytecode_json()                   # JSON array of bytecode ops
 ## API overview
 
 ```python
-evaluate(expression, vars=None, gas=None, max_depth=None, functions=None) -> Decimal
+evaluate(expression, vars=None, gas=None, max_depth=None, functions=None,
+         release_gil=None) -> Decimal
 evaluate_many(expr, dicts, gas=None) -> list[Decimal]
 evaluate_shared(expressions, vars=None, gas=None, functions=None) -> list[Decimal]
 evaluate_batch(pairs, gas=None) -> list[Decimal]
 
 class CompiledExpression:
     CompiledExpression(expression, max_depth=None)
-    evaluate(vars=None, gas=None, functions=None) -> Decimal
+    evaluate(vars=None, gas=None, functions=None, release_gil=None) -> Decimal
     variables() -> list[str]
     to_bytecode_json() -> str
     @classmethod
     from_bytecode_json(json: str) -> CompiledExpression
     @classmethod
     from_bytecode_json_batch(json_strs: list[str]) -> list[CompiledExpression]
+
+class VarContext:
+    VarContext(data=None)   # eager conversion, atomic on failure
+    update(data)            # merge, eager, atomic
+    clear()
 
 exception GasExhaustedError(RuntimeError)
 ```
@@ -139,6 +145,28 @@ aborts the batch.
 - `evaluate_batch(pairs)` — `(expression, vars)` pairs, each bound against
   its own context; per-pair binding reuses each expression's cached needed
   names. Same O(N) contexts note as `evaluate_many()`.
+
+Every vars-shaped argument accepts a `dict` **or a `VarContext`** — a
+pre-converted variable table:
+
+```python
+from py_matheval import CompiledExpression, VarContext
+
+ctx = VarContext({"price": "10.10", "qty": 3})   # converts eagerly, once
+expr = CompiledExpression("price * qty")
+expr.evaluate(ctx)        # Decimal('30.30') — no per-call conversion
+ctx.update({"qty": 4})    # eager, atomic on failure
+ctx.clear()
+```
+
+A `VarContext` validates every entry at construction/`update()` with the
+same rules and error texts as dict binding — values a dict call would
+silently ignore as unused are rejected here. Evaluation clones the
+converted table instead of re-reading Python values, so a rule engine
+reusing one table skips conversion entirely (the win shows on repeated
+single `.evaluate()` calls — a batch already converts its dict once per
+call). It is deliberately not a mapping and is not picklable; the `dict`
+remains the portable form.
 
 `from_bytecode_json_batch()` deserializes many JSON strings in one
 GIL-free call — use it instead of a loop of `from_bytecode_json()`
