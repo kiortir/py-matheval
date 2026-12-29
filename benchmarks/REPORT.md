@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 9.70 | 2.01 | 5.43 | **0.08** | 7.75 | 1.52 | 19.60 | 3.88 |
-| arith_vars | 13.80 | 4.84 | 5.67 | **0.13** | 7.60 | 1.48 | 21.39 | 4.73 |
-| funcs | 25.83 | 6.01 | 12.64 | **0.19** | 18.59 | 4.29 | 39.87 | 9.25 |
-| power | 6.06 | 2.14 | 3.92 | **0.08** | 4.70 | 0.59 | 10.37 | 1.94 |
-| cond | 17.32 | 3.23 | 7.43 | **0.11** | 9.00 | 1.18 | 23.26 | 3.98 |
-| logic | 18.85 | 4.10 | 9.80 | **0.11** | 11.52 | 1.79 | 28.92 | 5.20 |
-| chain60 | 76.55 | 2.08 | 32.46 | **0.08** | 98.73 | 46.26 | 207.64 | 55.76 |
-| deep100 | 245.86 | 1.96 | 128.73 | **0.08** | 258.59 | 74.10 | 437.88 | 97.36 |
-| frac | 24.80 | 10.49 | 8.50 | **0.16** | 11.79 | 2.40 | 33.03 | 7.50 |
-| pricing | 19.51 | 6.68 | 8.60 | **0.14** | 11.49 | 1.90 | 26.51 | 5.54 |
-| tiered | 25.19 | 3.83 | 16.34 | **0.14** | 20.04 | 2.68 | 45.51 | 6.98 |
-| scoring | 22.95 | 7.50 | 11.48 | **0.34** | 15.53 | 3.15 | 33.70 | 7.24 |
-| validation | 17.70 | 5.01 | 9.06 | **0.12** | 10.44 | 1.65 | 26.34 | 5.56 |
+| arith | 1.46 | 0.28 | 5.50 | **0.08** | 7.85 | 1.55 | 19.33 | 3.95 |
+| arith_vars | 2.12 | 0.59 | 5.79 | **0.13** | 7.62 | 1.44 | 21.56 | 4.80 |
+| funcs | 3.37 | 0.80 | 13.23 | **0.20** | 18.35 | 4.10 | 40.48 | 9.35 |
+| power | 0.92 | 0.29 | 3.91 | **0.08** | 4.57 | 0.61 | 10.41 | 1.95 |
+| cond | 2.36 | 0.39 | 7.36 | **0.10** | 8.84 | 1.19 | 22.61 | 3.97 |
+| logic | 2.93 | 0.49 | 9.74 | **0.11** | 11.45 | 1.76 | 29.42 | 5.14 |
+| chain60 | 12.45 | 0.29 | 33.00 | **0.08** | 92.80 | 40.77 | 207.61 | 56.04 |
+| deep100 | 33.19 | 0.29 | 137.52 | **0.08** | 250.52 | 77.12 | 457.59 | 107.97 |
+| frac | 4.44 | 2.04 | 8.85 | **0.16** | 12.32 | 2.44 | 34.40 | 7.78 |
+| pricing | 3.02 | 1.12 | 8.74 | **0.14** | 11.89 | 1.95 | 27.91 | 5.61 |
+| tiered | 3.22 | 0.48 | 17.07 | **0.15** | 20.50 | 2.75 | 45.93 | 7.23 |
+| scoring | 3.64 | 1.35 | 11.93 | **0.34** | 15.53 | 3.23 | 33.87 | 7.40 |
+| validation | 2.84 | 0.54 | 9.17 | **0.12** | 10.64 | 1.72 | 25.69 | 5.49 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | 8.58 |
-| eval | 5.69 |
-| simpleeval | **5.62** |
-| asteval | 16.90 |
+| py_matheval | **1.18** |
+| eval | 5.36 |
+| simpleeval | 5.80 |
+| asteval | 15.87 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,10 +76,10 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | 24.84 |
-| eval | **13.29** |
-| simpleeval | 15.99 |
-| asteval | 40.05 |
+| py_matheval | **3.75** |
+| eval | 13.16 |
+| simpleeval | 16.16 |
+| asteval | 40.77 |
 
 ## Throughput patterns
 
@@ -89,10 +89,10 @@ Batch is a capability difference, not just a speed one: only py_matheval ships b
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 6.68 | 8.06 | 12.73 | 9.30 | 4.09 |
-| eval | 0.14 | 0.71 | 0.20 | 0.86 | 0.15 |
-| simpleeval | 1.90 | 2.77 | 2.17 | 3.32 | 2.97 |
-| asteval | 5.54 | 6.62 | 6.24 | 6.98 | 7.63 |
+| py_matheval | 1.12 | 1.96 | 2.36 | 2.73 | 0.57 |
+| eval | 0.14 | 0.69 | 0.21 | 0.85 | 0.15 |
+| simpleeval | 1.95 | 2.73 | 2.39 | 3.45 | 3.00 |
+| asteval | 5.61 | 6.67 | 6.24 | 7.20 | 7.79 |
 
 ## Batch surfaces (100-item workload)
 
@@ -100,10 +100,10 @@ The py_matheval batch APIs — plus the shared surface backed by a pre-converted
 
 | API | µs/item |
 |---|---|
-| evaluate_many 1×100 dicts | 3.16 |
-| evaluate_shared 100 exprs × 1 dict | 2.04 |
-| evaluate_shared 100 exprs × 1 VarContext | 2.00 |
-| evaluate_batch 100 pairs | 2.74 |
+| evaluate_many 1×100 dicts | 0.41 |
+| evaluate_shared 100 exprs × 1 dict | 0.28 |
+| evaluate_shared 100 exprs × 1 VarContext | 0.29 |
+| evaluate_batch 100 pairs | 0.39 |
 
 ## Capability matrix
 
