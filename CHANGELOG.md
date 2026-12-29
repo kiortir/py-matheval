@@ -50,11 +50,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `(expression, vars)` pairs and binds each pair against its own context
   (two-phase: all binds on the GIL, then one GIL-free pass; gas renews per
   pair). The shared-dict form moved to `evaluate_shared()`.
-- **Perf:** `evaluate` releases the GIL only when the expected work is
-  large enough to amortize the hand-off (op-count heuristic, threshold
-  2000 ops); a new `release_gil` keyword forces release on/off per call
-  (`CompiledExpression.evaluate` and module `evaluate`). Threaded runs
-  of small expressions no longer pay a GIL round trip per call.
+- **Breaking:** the GIL policy for single runs is now explicit: `evaluate`
+  and `CompiledExpression.evaluate` hold the GIL unless called with
+  `release_gil=True` (the previous op-count heuristic, threshold 2000,
+  is removed; `release_gil=None` now means the same as `False`). Pass
+  `True` for long-running single work (huge exponents) so threads stay
+  live. Construction paths (`CompiledExpression(...)`,
+  `from_bytecode_json[_batch]`) no longer release the GIL. Batch APIs
+  (`evaluate_batch`, `evaluate_shared`, `evaluate_many`) keep their
+  documented two-phase contract: bind on the GIL, run the whole batch in
+  one GIL-free pass. See
+  `docs/superpowers/specs/2026-12-29-explicit-gil-release-design.md`.
 - **Perf:** variable binding dispatches on the Python value type before any
   conversion attempt (`Decimal`/`float` no longer pay a doomed `i64`
   extraction), the needed-variable list is computed once per

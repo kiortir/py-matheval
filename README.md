@@ -26,12 +26,12 @@ arithmetic, gas metering, and nesting-depth limits, powered by Rust.
 - **Lazy conditionals** — the ternary `cond ? a : b` and its functional
   synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
   jump bytecode, no new opcodes).
-- **GIL released** for large evaluations and all batch APIs — the Rust VM
-  runs outside the GIL; small single-expression runs stay under the GIL
-  (releasing it costs more than it saves at µs scale — see
-  [benchmarks/REPORT.md](benchmarks/REPORT.md)); `release_gil=True/False`
-  forces the choice per call. On free-threaded CPython (3.14t) evaluation
-  scales across threads for real.
+- **Explicit GIL policy** — all batch APIs release the GIL and run the
+  whole batch outside it (unchanged contract). Single runs hold the GIL
+  unless you pass `release_gil=True` for that call — no size heuristic.
+  Pass `True` for long-running work (huge exponents like `x ^ 10000000`)
+  so threads stay live while it computes. On free-threaded CPython
+  (3.14t) evaluation scales across threads for real.
 
 ## Installation
 
@@ -273,7 +273,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Compile once | `CompiledExpression` | `compile()` | `parse()` + `previously_parsed` | `parse()` + `eval(node)` |
 | Serialization | pickle + bytecode JSON | — (code objects unpicklable on 3.14) | — | — |
 | Batch API | `evaluate_batch` / `evaluate_shared` / `evaluate_many` | — | — | — |
-| GIL released | ✓ (large runs auto, all batch APIs, `release_gil=` override) | — | — | — |
+| GIL released | ✓ (all batch APIs; single runs via explicit `release_gil=True`) | — | — | — |
 | Security model | no Python object access without `functions=` (user callables run arbitrary Python code); fixed builtin set; resource limits | none — empty `__builtins__` is escapable | whitelist; no attribute access or imports | symtable-based; unsafe names blocked |
 | Error reporting | `ValueError` (parse), `RuntimeError` (unknown function), `GasExhaustedError` | Python traceback | typed exceptions (`InvalidExpression`, …) | collected in `interp.err`, returns `None` |
 
@@ -302,11 +302,12 @@ trade-offs, not raw speed.
 
 Three patterns worth reading out of these numbers:
 
-- Threads are roughly neutral for per-call evaluation: `evaluate` releases
-  the GIL only when a run is large enough to amortize the hand-off
-  (adaptive by op count; `release_gil=` forces it), so small expressions
-  no longer pay a GIL round trip per call — before this change, threaded
-  ×6 pricing ran at 21 µs/op, now it runs at 1.9 µs/op.
+- Threads are roughly neutral for per-call evaluation at default settings:
+  single runs hold the GIL unless you pass `release_gil=True` explicitly,
+  so threaded small-expression loops serialize under the GIL by choice.
+  The explicit opt-in is what buys parallelism for heavier per-call work
+  (see [benchmarks/REPORT.md](benchmarks/REPORT.md) for the hand-off
+  cost measured when the policy was calibrated).
 - Batching is a capability difference, and it is where the GIL release
   can pay off: one `evaluate_shared` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
