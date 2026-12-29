@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.metadata
 import os
 import platform
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
@@ -92,7 +93,7 @@ def _fmt(v: float | None) -> str:
     return "—" if v is None else f"{v:.2f}"
 
 
-def _bold_best(cells: list[str], values: list[float | None]) -> list[str]:
+def _bold_best(cells: list[str], values: Sequence[float | None]) -> list[str]:
     """Bold the row's best (minimum) timing; a dash cell can never win."""
     best = min((v for v in values if v is not None), default=None)
     if best is None:

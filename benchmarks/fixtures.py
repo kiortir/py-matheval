@@ -191,7 +191,7 @@ def hetero_expressions() -> list[tuple[str, str, dict[str, float]]]:
             expr = f"round(min(w1{n} * raw{n}, cap{n}) + w2{n} * bonus{n}, 2)"
             out.append((expr, expr, vars_))
         else:  # validation rule (blocked flips some results to 0)
-            vars_ = {"age" + n: 18 + i % 50, "min_age" + n: 18,
+            vars_: dict[str, float] = {"age" + n: 18 + i % 50, "min_age" + n: 18,
                      "income" + n: 2000 + (i * 313) % 8000, "min_income" + n: 3000,
                      "blocked" + n: 1 if i % 5 == 4 else 0}
             expr = f"age{n} >= min_age{n} and income{n} >= min_income{n} and not blocked{n}"

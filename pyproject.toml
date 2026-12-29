@@ -37,4 +37,11 @@ manylinux = "manylinux2014"
 testpaths = ["py_matheval/tests"]
 
 [dependency-groups]
-bench = ["simpleeval", "asteval"]
+bench = ["simpleeval", "asteval", "jinja2"]
+typing = ["basedpyright"]
+
+[tool.basedpyright]
+include = ["benchmarks"]
+extraPaths = ["."]
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false

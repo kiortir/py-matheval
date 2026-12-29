@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import cast
 
 from py_matheval import (CompiledExpression, VarContext, evaluate,
                          evaluate_batch, evaluate_many, evaluate_shared)
@@ -84,7 +85,8 @@ def measure_hetero() -> HeteroResult:
     interp.symtable.update(all_vars)
 
     def run_asteval() -> float:
-        return math.fsum([interp.eval(interp.parse(s)) for s in sh_exprs])
+        return math.fsum([float(cast("float", interp.eval(interp.parse(s))))
+                          for s in sh_exprs])
 
     runners = {"py_matheval": run_py_matheval, "eval": run_eval,
                "simpleeval": run_simpleeval, "asteval": run_asteval}
@@ -251,7 +253,8 @@ def measure_patterns(compiled_us: dict[str, float | None]) -> PatternsResult:
         "eval": lambda: math.fsum([eval(c, batch_globals) for c in codes]),  # noqa: S307
         "simpleeval": lambda: math.fsum([se.eval(p, previously_parsed=pp)
                                          for p, pp in zip(batch_exprs, se_parsed)]),
-        "asteval": lambda: math.fsum([interp.eval(nd) for nd in ae_nodes]),
+        "asteval": lambda: math.fsum([float(cast("float", interp.eval(nd)))
+                                      for nd in ae_nodes]),
     }
     for lib, fn in batch_runners.items():
         got = fn()
@@ -295,7 +298,8 @@ def measure_patterns(compiled_us: dict[str, float | None]) -> PatternsResult:
         "simpleeval": [(lambda se_i=se_i, cp=cp: math.fsum([se_i.eval(p, previously_parsed=pp)
                                                             for p, pp in cp]))
                        for se_i, cp in zip(chunk_se, chunk_pairs)],
-        "asteval": [(lambda interp_i=interp_i, cn=cn: math.fsum([interp_i.eval(nd) for nd in cn]))
+        "asteval": [(lambda interp_i=interp_i, cn=cn:
+                     math.fsum([float(cast("float", interp_i.eval(nd))) for nd in cn]))
                     for interp_i, cn in zip(chunk_interp, chunk_nodes)],
     }
     for lib, workers in bx6_workers.items():
@@ -343,7 +347,8 @@ def measure_patterns(compiled_us: dict[str, float | None]) -> PatternsResult:
         "eval": lambda: math.fsum([eval(c, shared_globals) for c in shared_codes]),  # noqa: S307
         "simpleeval": lambda: math.fsum([se_shared.eval(p, previously_parsed=pp)
                                          for p, pp in zip(shared_exprs, se_shared_parsed)]),
-        "asteval": lambda: math.fsum([interp_shared.eval(nd) for nd in ae_shared_nodes]),
+        "asteval": lambda: math.fsum([float(cast("float", interp_shared.eval(nd)))
+                                      for nd in ae_shared_nodes]),
     }
     for lib, fn in shared_runners.items():
         got = fn()

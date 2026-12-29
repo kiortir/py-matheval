@@ -7,7 +7,7 @@ cannot run is a dash ("—"), never excluded from the scenario set.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, cast
 
 from fixtures import LIBS, SCENARIOS, Scenario
 from py_matheval import CompiledExpression, evaluate
@@ -33,7 +33,7 @@ def _oneoff_builders(sc: Scenario) -> dict[str, Callable[[], Callable[[], object
         globals_d: dict[str, object] = {"__builtins__": {}, **sc.funcs, **vars_map}
         return lambda: eval(shared, globals_d)  # noqa: S307 - benchmark, sandboxed globals
 
-    def simpleeval() -> Callable[[], object] | None:
+    def simpleeval() -> Callable[[], object]:
         from simpleeval import SimpleEval
 
         s = SimpleEval(names=dict(sc.vars_map), functions=dict(sc.funcs))
@@ -78,7 +78,7 @@ def _compiled_builders(sc: Scenario) -> dict[str, Callable[[], Callable[[], obje
         code = compile(shared, "<bench>", "eval")
         return lambda: eval(code, globals_d)  # noqa: S307
 
-    def simpleeval() -> Callable[[], object] | None:
+    def simpleeval() -> Callable[[], object]:
         from simpleeval import SimpleEval
 
         s = SimpleEval(names=dict(sc.vars_map), functions=dict(sc.funcs))
@@ -129,7 +129,7 @@ def build_compile(sc: Scenario) -> dict[str, Callable[[], object]]:
 
 
 def _matches(got: object, expected: float) -> bool:
-    return abs(float(got) - expected) <= 1e-9 * max(1.0, abs(expected))
+    return abs(float(cast("float", got)) - expected) <= 1e-9 * max(1.0, abs(expected))
 
 
 def verify_built(sc: Scenario, oneoff: dict[str, Callable[[], object] | None],
