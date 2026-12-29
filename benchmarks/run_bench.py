@@ -743,9 +743,10 @@ def patterns_row(single_compiled_us: dict[str, float | None]) -> str:
            "fixed pricing expression in a tight loop (µs/op, from the timing table above). "
            "**threaded ×6** splits 1000 evaluations of that expression over 6 worker "
            "threads in compiled mode; effective µs/op includes thread submit/join and "
-           "aggregation. Since the adaptive GIL release, small expressions run under "
-           "the GIL and the row measures serialized cost plus mild contention (before "
-           "that change a per-call release cost ~24 µs/op in hand-offs here). **batch1000** "
+           "aggregation. Single runs hold the GIL by default (`release_gil=True` "
+           "detaches for that one call), so the row measures serialized cost plus "
+           "mild contention (while the release was unconditional, a per-call release "
+           "cost ~24 µs/op in hand-offs here). **batch1000** "
            "evaluates 1000 *distinct* pricing-shape expressions (same formula, per-index "
            "constants and names), all precompiled outside the timed region, reported as "
            "µs/expr — a different unit and workload from the first two columns. **batch "
@@ -842,7 +843,7 @@ CAPABILITY_MATRIX: list[tuple[str, str, str, str, str]] = [
      "`parse()` + `previously_parsed`", "`parse()` + `eval(node)`"),
     ("Serialization", "pickle + bytecode JSON", "— (code objects unpicklable on 3.14)", "—", "—"),
     ("Batch API", "`evaluate_batch` / `evaluate_shared` / `evaluate_many`", "—", "—", "—"),
-    ("GIL released", "✓ (evaluate, all batch APIs)", "—", "—", "—"),
+    ("GIL released", "✓ (batch APIs; single runs via `release_gil=True`)", "—", "—", "—"),
     ("Security model",
      "no Python object access; fixed function set; resource limits",
      "none — empty `__builtins__` is escapable",
@@ -935,8 +936,8 @@ def render_markdown(rows: list[Row], hetero_md: str,
                "interpreters) stays outside it; reported as µs/expr.")
     out.append("- Throughput patterns: compiled repeats one fixed pricing expression (µs/op); "
                "threaded splits 1000 evaluations over 6 worker threads (effective µs/op = "
-               "wall time per evaluation — at this µs-scale the row measures per-call GIL "
-               "hand-off, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
+               "wall time per evaluation — at this µs-scale the row measures GIL-serialized "
+               "cost plus contention, not parallel scaling); batch1000 evaluates 1000 distinct same-shape "
                "expressions, all precompiled outside the timed region (µs/expr — a different "
                "unit from µs/op); batch ×6 splits the same 1000 expressions over 6 threads "
                "with one batch call per thread (effective µs/expr); batch1000 shared runs "
