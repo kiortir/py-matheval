@@ -470,13 +470,13 @@ def test_release_gil_values_threaded_all_correct():
 
     expr = CompiledExpression("a * a + b")
     expected = Decimal("11")
-    errors: list[Exception] = []
+    errors: list[BaseException] = []
 
     def worker(value):
         try:
             for _ in range(200):
                 assert expr.evaluate({"a": 3, "b": 2}, release_gil=value) == expected
-        except Exception as exc:  # noqa: BLE001 - captured for the join assert
+        except BaseException as exc:  # PanicException (PyO3) inherits BaseException
             errors.append(exc)
 
     threads = [

@@ -169,8 +169,8 @@ call). It is deliberately not a mapping and is not picklable; the `dict`
 remains the portable form.
 
 `from_bytecode_json_batch()` deserializes many JSON strings in one
-GIL-free call — use it instead of a loop of `from_bytecode_json()`
-(especially from threads).
+call — one Python→Rust crossing instead of N. It runs with the GIL
+held, so use it for call overhead, not for GIL-free concurrency.
 
 ### Operators
 
