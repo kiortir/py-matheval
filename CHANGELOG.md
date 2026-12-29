@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Free-threaded CPython support (3.14t): CI builds a `cp314t` wheel and
+  runs the pytest suite under a GIL-free interpreter; evaluation scales
+  across threads for real on free-threaded builds. The trove classifier
+  `Programming Language :: Python :: Free Threading` is declared.
 - `VarContext(data=None)`: a pre-converted variable table. Every entry
   converts eagerly at construction/`update()` (same rules and error
   texts as dict binding; the update is atomic on failure). Accepted

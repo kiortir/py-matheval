@@ -335,6 +335,24 @@ batch loop over the same shared context (3.25 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 
+## Free-threaded Python (3.14t)
+
+py_matheval is free-threading ready: on CPython 3.14t (PEP 703, GIL-free)
+evaluation scales across threads for real — the Rust VM never touches
+Python objects while it runs. Measured on the pricing workload (6 worker
+threads, 1000 calls, 3.14.4t): py_matheval runs at 1.07 µs/op effective
+(down from 2.28 µs single-threaded), while CPython's `eval` does not
+scale at all (0.81 → 0.89 µs/op) — py_matheval is the only library in
+the comparison whose threads actually run in parallel. Single-threaded
+3.14t runs are ~10% slower than the GIL build.
+
+CI builds a `cp314t` wheel (Linux x86_64) and runs the full pytest suite
+under a free-threaded interpreter on every push; the suite is green under
+`sys._is_gil_enabled() == False`. Install with a free-threaded
+interpreter, e.g. `uv pip install py_matheval --python 3.14t`, or build
+locally with `maturin build --release -i 3.14t --manylinux off` (a
+test/local wheel; PyPI uploads need the manylinux build from CI).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development setup, build instructions, and testing.
