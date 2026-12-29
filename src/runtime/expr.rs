@@ -334,24 +334,6 @@ fn gas_limit_of(gas: Option<i64>) -> PyResult<Option<u64>> {
     }
 }
 
-/// Release the GIL only when one run is expected to be worth the hand-off.
-///
-/// Per-call `py.detach` on a ~1 µs work unit is a pessimization under thread
-/// contention (measured 2026-12-29: each hand-off costs ~24 µs of wall time
-/// at 6 threads; amortization is exactly 1/chunk-size). `est_ops` upper-bounds
-/// executed ops (no loops in the language; gas only ends a run early).
-/// Calibration at 2000 ops: bench pricing workload (~15 ops) threaded ×6
-/// 26.5 → 1.32 µs/op, x12 28.1 → 1.67, single-call 2.06 → 1.14 µs/op
-/// (the unconditional detach itself cost ~0.9 µs even uncontended).
-const GIL_RELEASE_MIN_OPS: usize = 2000;
-
-fn should_release_gil(est_ops: usize, min_ops: usize, release_gil: Option<bool>) -> bool {
-    match release_gil {
-        Some(v) => v,
-        None => est_ops >= min_ops,
-    }
-}
-
 /// A compiled math expression evaluated with exact `Decimal` arithmetic.
 ///
 /// The expression is compiled once; the resulting bytecode can then be
@@ -607,8 +589,9 @@ impl CompiledExpression {
     ///     >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
     ///     Decimal('42')
     ///
-    /// Pass `release_gil=False` to always run under the GIL, or
-    /// `release_gil=True` to always release it, even for small expressions.
+    /// By default the run executes while holding the GIL. Pass
+    /// `release_gil=True` to release the GIL for the run (explicit opt-in
+    /// for heavy work).
     #[pyo3(signature = (vars = None, gas = None, functions = None, release_gil = None))]
     fn evaluate(
         &self,
@@ -647,13 +630,7 @@ impl CompiledExpression {
             ctx.functions = bind_functions(&functions, &called)?;
         }
 
-        let result = if should_release_gil(
-            self.bytecode
-                .len()
-                .min(gas_limit.map(|g| g as usize).unwrap_or(usize::MAX)),
-            GIL_RELEASE_MIN_OPS,
-            release_gil,
-        ) {
+        let result = if release_gil.unwrap_or(false) {
             py.detach(|| run(&self.bytecode, &ctx, gas_limit))
         } else {
             run(&self.bytecode, &ctx, gas_limit)
@@ -667,8 +644,8 @@ impl CompiledExpression {
 /// Compile and evaluate an expression in one step.
 ///
 /// Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-/// gas, functions, release_gil)`; the compiled form is not retained. The
-/// same adaptive GIL release and `release_gil=` override apply.
+/// gas, functions, release_gil)`; the compiled form is not retained. By
+/// default the run holds the GIL; `release_gil=True` releases it.
 ///
 /// Example:
 ///     >>> import py_matheval
@@ -1347,21 +1324,6 @@ mod tests {
             expr.to_bytecode_json().unwrap(),
             "[{\"LoadVar\":{\"Name\":\"b\"}},{\"LoadVar\":{\"Uuid\":\"550e8400-e29b-41d4-a716-446655440000\"}},\"Add\"]"
         );
-    }
-
-    #[test]
-    fn should_release_gil_truth_table() {
-        // Some(true) forces a release regardless of size.
-        assert!(should_release_gil(0, 2000, Some(true)));
-        assert!(should_release_gil(1, 2000, Some(true)));
-        assert!(should_release_gil(usize::MAX, 2000, Some(true)));
-        // Some(false) never releases.
-        assert!(!should_release_gil(0, 2000, Some(false)));
-        assert!(!should_release_gil(usize::MAX, 2000, Some(false)));
-        // None = auto: release iff est_ops >= min_ops, boundary inclusive.
-        assert!(!should_release_gil(1999, 2000, None));
-        assert!(should_release_gil(2000, 2000, None));
-        assert!(should_release_gil(2001, 2000, None));
     }
 
     #[test]

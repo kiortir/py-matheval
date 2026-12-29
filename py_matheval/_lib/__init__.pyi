@@ -159,8 +159,9 @@ class CompiledExpression:
             >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
             Decimal('42')
         
-        Pass `release_gil=False` to always run under the GIL, or
-        `release_gil=True` to always release it, even for small expressions.
+        By default the run executes while holding the GIL. Pass
+        `release_gil=True` to release the GIL for the run (explicit opt-in
+        for heavy work).
         """
 
 class GasExhaustedError(builtins.RuntimeError):
@@ -211,7 +212,8 @@ def evaluate(expression: builtins.str, vars: typing.Optional[typing.Any] = None,
     Compile and evaluate an expression in one step.
     
     Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-    gas, functions)`; the compiled form is not retained.
+    gas, functions, release_gil)`; the compiled form is not retained. By
+    default the run holds the GIL; `release_gil=True` releases it.
     
     Example:
         >>> import py_matheval
