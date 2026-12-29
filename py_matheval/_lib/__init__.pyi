@@ -79,7 +79,7 @@ class CompiledExpression:
         Rebuild many compiled expressions from JSON strings in one call.
         
         Equivalent to calling `from_bytecode_json()` on each string, but
-        parses the whole list in a single GIL-free pass. The first invalid
+        parses the whole list in one call. The first invalid
         JSON raises `ValueError` and discards the whole batch. Rebuilt
         objects have no source (see `from_bytecode_json()`).
         

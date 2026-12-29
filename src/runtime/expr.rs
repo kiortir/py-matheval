@@ -394,7 +394,7 @@ impl CompiledExpression {
     ///     Decimal('1024')
     #[new]
     #[pyo3(signature = (expression, max_depth = None))]
-    fn new(py: Python<'_>, expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
+    fn new(expression: &str, max_depth: Option<i64>) -> PyResult<Self> {
         let max_depth = max_depth.unwrap_or(DEFAULT_MAX_DEPTH as i64);
         if !(1..=MAX_ALLOWED_DEPTH as i64).contains(&max_depth) {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -402,8 +402,7 @@ impl CompiledExpression {
                 MAX_ALLOWED_DEPTH
             )));
         }
-        let bytecode = py
-            .detach(|| Compiler::compile_str(expression, max_depth as usize))
+        let bytecode = Compiler::compile_str(expression, max_depth as usize)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
         Ok(CompiledExpression {
             bytecode,
@@ -432,12 +431,11 @@ impl CompiledExpression {
     #[classmethod]
     fn from_bytecode_json(
         _cls: &Bound<'_, PyType>,
-        py: Python<'_>,
         json_str: String,
     ) -> PyResult<Self> {
-        let bytecode: Vec<OpCode> = py
-            .detach(|| serde_json::from_str(&json_str))
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        let bytecode: Vec<OpCode> =
+            serde_json::from_str(&json_str)
+                .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(CompiledExpression {
             bytecode,
             source: None,
@@ -450,7 +448,7 @@ impl CompiledExpression {
     /// Rebuild many compiled expressions from JSON strings in one call.
     ///
     /// Equivalent to calling `from_bytecode_json()` on each string, but
-    /// parses the whole list in a single GIL-free pass. The first invalid
+    /// parses the whole list in one call. The first invalid
     /// JSON raises `ValueError` and discards the whole batch. Rebuilt
     /// objects have no source (see `from_bytecode_json()`).
     ///
@@ -469,16 +467,12 @@ impl CompiledExpression {
     #[classmethod]
     fn from_bytecode_json_batch(
         _cls: &Bound<'_, PyType>,
-        py: Python<'_>,
         json_strs: Vec<String>,
     ) -> PyResult<Vec<Self>> {
-        let bytecodes = py
-            .detach(|| -> Result<Vec<Vec<OpCode>>, serde_json::Error> {
-                json_strs
-                    .iter()
-                    .map(|s| serde_json::from_str(s))
-                    .collect()
-            })
+        let bytecodes: Vec<Vec<OpCode>> = json_strs
+            .iter()
+            .map(|s| serde_json::from_str(s))
+            .collect::<Result<_, _>>()
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(bytecodes
             .into_iter()
@@ -663,7 +657,7 @@ pub(crate) fn evaluate(
     functions: Option<Bound<'_, PyDict>>,
     release_gil: Option<bool>,
 ) -> PyResult<Decimal> {
-    let compiled = CompiledExpression::new(py, expression, max_depth)?;
+    let compiled = CompiledExpression::new(expression, max_depth)?;
     compiled.evaluate(py, vars, gas, functions, release_gil)
 }
 
@@ -970,7 +964,7 @@ mod tests {
         Python::attach(|py| {
             let dict = PyDict::new(py);
             dict.set_item("b", 1i64).unwrap();
-            let compiled = CompiledExpression::new(py, "a + 1", None).unwrap();
+            let compiled = CompiledExpression::new("a + 1", None).unwrap();
             let err = compiled
                 .evaluate(py, Some(dict.clone().into_any()), None, None, None)
                 .unwrap_err()
@@ -989,7 +983,7 @@ mod tests {
             let mut objs: Vec<Py<CompiledExpression>> = Vec::new();
             let mut exprs: Vec<PyRef<CompiledExpression>> = Vec::new();
             for src in ["a + b", "b + c", "c + a"] {
-                let compiled = CompiledExpression::new(py, src, None).unwrap();
+                let compiled = CompiledExpression::new(src, None).unwrap();
                 objs.push(Py::new(py, compiled).unwrap());
             }
             for obj in &objs {
