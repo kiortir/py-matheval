@@ -34,7 +34,7 @@ manylinux = "manylinux2014"
 # pre-build-command = "cargo run --bin stub_gen"
 
 [tool.pytest.ini_options]
-testpaths = ["py_matheval/tests"]
+testpaths = ["py_matheval/tests", "benchmarks/tests"]
 
 [dependency-groups]
 bench = ["simpleeval", "asteval", "jinja2"]

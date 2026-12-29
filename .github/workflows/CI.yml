@@ -3,9 +3,9 @@
 #
 #    maturin generate-ci github
 #
-# NOTE: the `test`, `freethreaded` and `test-freethreaded` jobs are
-# hand-maintained additions (the generator does not emit them); re-apply
-# after regenerating.
+# NOTE: the `test`, `freethreaded`, `test-freethreaded` and
+# `bench-typecheck` jobs are hand-maintained additions (the generator does
+# not emit them); re-apply after regenerating.
 name: CI
 
 on:
@@ -163,8 +163,10 @@ jobs:
           export PYO3_PYTHON=$(which python)
           export LD_LIBRARY_PATH=$(python -c 'import sysconfig;print(sysconfig.get_config_var("LIBDIR"))')
           cargo test --release --no-default-features
-      - name: Install project and pytest
-        run: pip install -e . pytest
+      - name: Install project, pytest and bench group
+        # --group: PEP 735 dependency-groups from pyproject.toml (pip >= 25.1);
+        # benchmarks/tests needs simpleeval/asteval/jinja2 to collect.
+        run: pip install -e . pytest --group bench
       - name: Python tests
         run: pytest
 
@@ -212,6 +214,21 @@ jobs:
         # --pyargs: run the suite as installed with the wheel — a checkout
         # copy of the package would shadow the installed extension module.
         run: .venv-ft/bin/pytest --pyargs py_matheval.tests -q
+
+  bench-typecheck:
+    # Static analysis of the benchmarks package. No Rust build: uv pip
+    # install skips the project itself, and py_matheval resolves statically
+    # via the in-tree py.typed + generated _lib/__init__.pyi stub.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Install bench and typing groups
+        run: |
+          uv venv
+          uv pip install --group bench --group typing
+      - name: Typecheck benchmarks
+        run: .venv/bin/basedpyright benchmarks
 
   sdist:
     runs-on: ubuntu-latest
