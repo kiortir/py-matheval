@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (right-associative), same gas cost (`1 + ⌈|exponent|⌉`), same
   bytecode. `2 ** 3 ** 2 == 512`, mixed spellings chain freely
   (`2 ** 3 ^ 2 == 512`).
+- `basedpyright` type checking for the benchmarks package: run via
+  `uv run --group typing basedpyright benchmarks`; enforced by a new
+  `bench-typecheck` CI job (installs the `bench` and `typing`
+  dependency groups — no Rust build, py_matheval resolves through the
+  in-tree `py.typed` + `_lib` stub).
 
 ### Changed
 
@@ -80,6 +85,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of glued constants, so they nest one level deeper: `-1`
   needs `max_depth >= 2` and `1--1` needs `>= 3` (was `2`); the
   default `max_depth=15` is unaffected.
+- **Benchmarks:** `benchmarks/run_bench.py` (1000+ lines, monolith) is
+  split into focused modules — `fixtures.py` (scenarios, batch
+  workloads), `adapters.py` (per-library runners + verification gate),
+  `timing.py` (timing harness), `sections.py` (hetero batch, throughput
+  patterns, batch surfaces), `report.py` + `report_template.md`
+  (Jinja2-rendered REPORT.md). The CLI is unchanged and a golden test
+  pins the rendered report byte-exactly; the capability matrix is
+  synced to the README (Power `^`/`**`, VarContext, `functions=`
+  user callables, GIL and security-model wording).
 
 ## [0.6.1] - 2026-12-17
 
