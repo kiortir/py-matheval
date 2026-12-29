@@ -464,6 +464,41 @@ def test_evaluate_accepts_release_gil_kw():
     assert expr.evaluate({"a": 0.1, "b": 3}, release_gil=False) == expected
 
 
+def test_release_gil_values_threaded_all_correct():
+    """All release_gil values are correct under thread contention."""
+    from threading import Thread
+
+    expr = CompiledExpression("a * a + b")
+    expected = Decimal("11")
+    errors: list[Exception] = []
+
+    def worker(value):
+        try:
+            for _ in range(200):
+                assert expr.evaluate({"a": 3, "b": 2}, release_gil=value) == expected
+        except Exception as exc:  # noqa: BLE001 - captured for the join assert
+            errors.append(exc)
+
+    threads = [
+        Thread(target=worker, args=(v,)) for v in (None, False, True) for _ in range(2)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, errors
+
+
+def test_release_gil_heavy_run_default_matches_true():
+    """Heavy runs: default (GIL held) and True (detached) agree exactly."""
+    wide = CompiledExpression(" + ".join(["1"] * 1000), max_depth=1024)
+    assert wide.evaluate(release_gil=None) == Decimal(1000)
+    assert wide.evaluate(release_gil=True) == Decimal(1000)
+    # Power cost is invisible to bytecode.len() — results must still agree.
+    assert evaluate("2 ^ 90", release_gil=None) == Decimal(2) ** 90
+    assert evaluate("2 ^ 90", release_gil=True) == Decimal(2) ** 90
+
+
 class TestVarContext:
     """Pre-converted variable table (Task 3)."""
 
