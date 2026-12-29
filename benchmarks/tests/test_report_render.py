@@ -89,5 +89,5 @@ def test_render_report_matches_committed_report() -> None:
                              patterns=patterns,
                              surfaces=SurfacesResult(rows=SURFACES),
                              env_lines=ENV_LINES)
-    committed = (REPO_ROOT / "benchmarks" / "REPORT.md").read_text()
+    committed = (REPO_ROOT / "benchmarks" / "REPORT.md").read_text(encoding="utf-8")
     assert rendered == committed
