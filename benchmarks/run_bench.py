@@ -13,6 +13,7 @@ library cannot run is a dash ("—"), never excluded from the scenario set.
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 
 from adapters import verify_all
 from fixtures import SCENARIOS
@@ -21,8 +22,9 @@ from sections import measure_hetero, measure_patterns, measure_surfaces
 from timing import compiled_pricing_us, print_table, run_all
 
 
-def main(argv: list[str]) -> int:
-    if "--check" in argv:
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:]) if argv is None else list(argv)
+    if "--check" in args:
         mismatches = verify_all()
         for sc in SCENARIOS:
             ok = not any(m.startswith(f"{sc.id} ") for m in mismatches)
@@ -48,4 +50,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())
