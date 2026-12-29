@@ -89,5 +89,8 @@ def test_render_report_matches_committed_report() -> None:
                              patterns=patterns,
                              surfaces=SurfacesResult(rows=SURFACES),
                              env_lines=ENV_LINES)
-    committed = (REPO_ROOT / "benchmarks" / "REPORT.md").read_text(encoding="utf-8")
+    # Frozen golden snapshot: pins the renderer, not the latest measurement.
+    # REPORT.md is regenerated (with new numbers) by every benchmarks run;
+    # this file must only change when the template or renderer changes.
+    committed = (Path(__file__).resolve().parent / "golden_report.md").read_text(encoding="utf-8")
     assert rendered == committed
