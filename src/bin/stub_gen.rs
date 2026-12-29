@@ -9,7 +9,7 @@ fn main() -> Result<()> {
     let patched = src
         .lines()
         .map(|line| {
-            let line = if line.starts_with("def ") && !line.contains(" = ") {
+            let line = if line.trim_start().starts_with("def ") && !line.contains(" = ") {
                 line.replace(": typing.Optional[dict],", ": typing.Optional[dict] = None,")
                     .replace(
                         ": typing.Optional[builtins.int],",
