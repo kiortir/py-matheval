@@ -7,7 +7,7 @@ Execution-timing comparison of py_matheval against simpleeval, asteval and Pytho
 - Date: 2026-12-29
 - Machine: Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.36, CPU: 12th Gen Intel(R) Core(TM) i5-12400F
 - Logical CPUs: 12
-- Python: 3.14.4
+- Python: 3.14.2
 - Libraries: py_matheval 0.6.1 simpleeval 1.0.8 asteval 1.0.10
 
 ## Methodology
@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 11.16 | 2.33 | 6.69 | **0.10** | 9.24 | 1.81 | 22.48 | 4.69 |
-| arith_vars | 16.04 | 5.69 | 6.81 | **0.16** | 8.91 | 1.67 | 24.18 | 5.62 |
-| funcs | 29.22 | 6.92 | 15.87 | **0.23** | 21.39 | 5.09 | 48.27 | 10.87 |
-| power | 7.04 | 2.42 | 4.68 | **0.10** | 5.33 | 0.72 | 11.84 | 2.32 |
-| cond | 19.76 | 3.84 | 8.88 | **0.13** | 10.12 | 1.40 | 27.12 | 4.48 |
-| logic | 20.41 | 4.83 | 11.53 | **0.14** | 13.49 | 2.06 | 33.35 | 5.99 |
-| chain60 | 85.96 | 2.47 | 38.70 | **0.10** | 76.76 | 20.84 | 208.78 | 48.37 |
-| deep100 | 268.67 | 2.36 | 162.59 | **0.10** | 239.50 | 44.81 | 492.97 | 92.25 |
-| frac | 28.90 | 12.35 | 10.16 | **0.20** | 13.84 | 2.74 | 37.09 | 8.61 |
-| pricing | 22.65 | 7.77 | 10.06 | **0.17** | 13.27 | 2.25 | 32.48 | 6.43 |
-| tiered | 29.20 | 4.38 | 19.81 | **0.17** | 23.51 | 3.21 | 51.72 | 8.14 |
-| scoring | 26.79 | 8.89 | 13.81 | **0.37** | 17.26 | 3.75 | 38.81 | 8.20 |
-| validation | 19.47 | 5.86 | 10.98 | **0.15** | 11.80 | 1.99 | 29.05 | 6.23 |
+| arith | 9.70 | 2.01 | 5.43 | **0.08** | 7.75 | 1.52 | 19.60 | 3.88 |
+| arith_vars | 13.80 | 4.84 | 5.67 | **0.13** | 7.60 | 1.48 | 21.39 | 4.73 |
+| funcs | 25.83 | 6.01 | 12.64 | **0.19** | 18.59 | 4.29 | 39.87 | 9.25 |
+| power | 6.06 | 2.14 | 3.92 | **0.08** | 4.70 | 0.59 | 10.37 | 1.94 |
+| cond | 17.32 | 3.23 | 7.43 | **0.11** | 9.00 | 1.18 | 23.26 | 3.98 |
+| logic | 18.85 | 4.10 | 9.80 | **0.11** | 11.52 | 1.79 | 28.92 | 5.20 |
+| chain60 | 76.55 | 2.08 | 32.46 | **0.08** | 98.73 | 46.26 | 207.64 | 55.76 |
+| deep100 | 245.86 | 1.96 | 128.73 | **0.08** | 258.59 | 74.10 | 437.88 | 97.36 |
+| frac | 24.80 | 10.49 | 8.50 | **0.16** | 11.79 | 2.40 | 33.03 | 7.50 |
+| pricing | 19.51 | 6.68 | 8.60 | **0.14** | 11.49 | 1.90 | 26.51 | 5.54 |
+| tiered | 25.19 | 3.83 | 16.34 | **0.14** | 20.04 | 2.68 | 45.51 | 6.98 |
+| scoring | 22.95 | 7.50 | 11.48 | **0.34** | 15.53 | 3.15 | 33.70 | 7.24 |
+| validation | 17.70 | 5.01 | 9.06 | **0.12** | 10.44 | 1.65 | 26.34 | 5.56 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | 9.54 |
-| eval | 6.47 |
-| simpleeval | **6.45** |
-| asteval | 17.65 |
+| py_matheval | 8.58 |
+| eval | 5.69 |
+| simpleeval | **5.62** |
+| asteval | 16.90 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,10 +76,10 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | 27.16 |
-| eval | **15.93** |
-| simpleeval | 18.74 |
-| asteval | 49.45 |
+| py_matheval | 24.84 |
+| eval | **13.29** |
+| simpleeval | 15.99 |
+| asteval | 40.05 |
 
 ## Throughput patterns
 
@@ -89,10 +89,10 @@ Batch is a capability difference, not just a speed one: only py_matheval ships b
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 7.77 | 10.32 | 16.26 | 12.37 | 5.04 |
-| eval | 0.17 | 0.97 | 0.25 | 1.21 | 0.19 |
-| simpleeval | 2.25 | 3.52 | 3.32 | 4.88 | 4.01 |
-| asteval | 6.43 | 8.26 | 7.65 | 9.95 | 8.81 |
+| py_matheval | 6.68 | 8.06 | 12.73 | 9.30 | 4.09 |
+| eval | 0.14 | 0.71 | 0.20 | 0.86 | 0.15 |
+| simpleeval | 1.90 | 2.77 | 2.17 | 3.32 | 2.97 |
+| asteval | 5.54 | 6.62 | 6.24 | 6.98 | 7.63 |
 
 ## Batch surfaces (100-item workload)
 
@@ -100,10 +100,10 @@ The py_matheval batch APIs — plus the shared surface backed by a pre-converted
 
 | API | µs/item |
 |---|---|
-| evaluate_many 1×100 dicts | 3.51 |
-| evaluate_shared 100 exprs × 1 dict | 2.28 |
-| evaluate_shared 100 exprs × 1 VarContext | 2.49 |
-| evaluate_batch 100 pairs | 3.57 |
+| evaluate_many 1×100 dicts | 3.16 |
+| evaluate_shared 100 exprs × 1 dict | 2.04 |
+| evaluate_shared 100 exprs × 1 VarContext | 2.00 |
+| evaluate_batch 100 pairs | 2.74 |
 
 ## Capability matrix
 
