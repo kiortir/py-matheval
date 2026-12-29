@@ -332,6 +332,20 @@ class TestStub:
         assert "def evaluate_many(" in text
         assert "def evaluate_shared(" in text
 
+    def test_stub_optional_vars_defaults(self):
+        text = STUB_PATH.read_text()
+        checked = 0
+        for line in text.splitlines():
+            if line.startswith("def evaluate(") or line.startswith("def evaluate_shared("):
+                assert "vars: typing.Optional[typing.Any] = None" in line, line
+                checked += 1
+        assert checked == 2, f"expected module evaluate + evaluate_shared, got {checked}"
+
+    def test_stub_varcontext_ctor_is_new(self):
+        text = STUB_PATH.read_text()
+        assert "    def __new__(cls, data:" in text
+        assert "    def new(self, data:" not in text
+
     def test_stub_is_valid_python_with_functions_default(self):
         import ast
 
@@ -473,6 +487,16 @@ class TestVarContext:
         with pytest.raises(TypeError):
             VarContext({5: 1})
 
+    def test_repr_includes_uuid_keys(self):
+        from py_matheval import VarContext
+
+        key = "{550e8400-e29b-41d4-a716-446655440000}"
+        ctx = VarContext({key: 1, "a": 2})
+        assert len(ctx) == 2
+        r = repr(ctx)
+        assert f"'{key}': Decimal('1')" in r, r
+        assert "'a': Decimal('2')" in r, r
+
     def test_failed_update_atomic(self):
         from py_matheval import VarContext
 
@@ -563,6 +587,19 @@ class TestVarContextAcceptance:
             evaluate("a", 42)
         with pytest.raises(TypeError, match="vars must be a dict, VarContext or None"):
             evaluate_shared([CompiledExpression("a")], vars=42)
+
+    def test_varcontext_shared_across_expressions(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 2, "b": 5})
+        e_small = CompiledExpression("a + 1")      # needs: a
+        e_wide = CompiledExpression("a + b * 2")   # needs: a, b
+        assert e_small.evaluate(ctx) == Decimal("3")
+        assert e_wide.evaluate(ctx) == Decimal("12")
+        # A name the table lacks fails exactly like the dict path.
+        e_gap = CompiledExpression("c + 1")
+        with pytest.raises(RuntimeError, match="c"):
+            e_gap.evaluate(ctx)
 
     def test_threads_share_varcontext(self):
         from py_matheval import VarContext

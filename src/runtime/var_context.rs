@@ -69,6 +69,9 @@ impl VarContext {
     /// left unchanged.
     fn update(&self, data: &Bound<'_, PyDict>) -> PyResult<()> {
         let converted = convert_all(data)?;
+        // A poisoned lock (a thread panicked while holding it) makes this a
+        // silent no-op; practically unreachable — the lock scope is plain
+        // inserts. All fallbacks keep the API total instead of panicking.
         if let Ok(mut guard) = self.ctx.lock() {
             for (vid, dec) in converted.vars {
                 guard.vars.insert(vid, dec);
@@ -79,38 +82,38 @@ impl VarContext {
 
     /// Remove every entry.
     fn clear(&self) {
+        // Poisoned-lock fallback: no-op (see `update`).
         if let Ok(mut guard) = self.ctx.lock() {
             guard.vars.clear();
         }
     }
 
     fn __len__(&self) -> usize {
+        // Poisoned-lock fallback: reports 0 (see `update`).
         self.ctx.lock().map(|g| g.vars.len()).unwrap_or(0)
     }
 
     fn __repr__(&self) -> String {
         match self.ctx.lock() {
             Ok(guard) => {
-                let mut names: Vec<String> = guard
+                // VarId's Display is the canonical key text: bare name for
+                // Name, braced form for Uuid — render every entry so repr
+                // agrees with __len__.
+                let mut entries: Vec<(String, rust_decimal::Decimal)> = guard
                     .vars
-                    .keys()
-                    .filter_map(|v| match v {
-                        crate::parser::ast::VarId::Name(s) => Some(s.to_string()),
-                        crate::parser::ast::VarId::Uuid(_) => None,
-                    })
-                    .collect();
-                names.sort();
-                let body: Vec<String> = names
                     .iter()
-                    .map(|n| {
-                        let dec = guard.vars[&crate::parser::ast::VarId::Name(
-                            std::sync::Arc::from(n.as_str()),
-                        )];
-                        format!("'{n}': Decimal('{dec}')")
-                    })
+                    .map(|(vid, dec)| (vid.to_string(), *dec))
+                    .collect();
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                let body: Vec<String> = entries
+                    .into_iter()
+                    .map(|(key, dec)| format!("'{key}': Decimal('{dec}')"))
                     .collect();
                 format!("VarContext({{{}}})", body.join(", "))
             }
+            // A poisoned lock means a thread panicked while holding it —
+            // practically unreachable (all lock scopes are plain inserts and
+            // clones); the fallbacks keep the API total instead of panicking.
             Err(_) => "VarContext(<poisoned>)".to_string(),
         }
     }
@@ -156,6 +159,7 @@ pub(crate) fn snapshot(vc: &VarContext) -> Context {
             vars: guard.vars.clone(),
             functions: std::collections::HashMap::new(),
         })
+        // Poisoned-lock fallback: an empty table (see `update`).
         .unwrap_or_else(|_| Context::new())
 }
 

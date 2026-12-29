@@ -9,7 +9,13 @@ fn main() -> Result<()> {
     let patched = src
         .lines()
         .map(|line| {
-            let line = if line.trim_start().starts_with("def ") && !line.contains(" = ") {
+            // Apply the Optional-default rules to every def line: the guard
+            // must NOT skip lines that already carry other defaults (the
+            // module-level evaluate line gained defaults when release_gil
+            // landed, which silently left a bare `vars: Optional[Any]`).
+            // Each rule matches only the bare pattern, so re-running on an
+            // already-defaulted param is a no-op.
+            let line = if line.trim_start().starts_with("def ") {
                 line.replace(": typing.Optional[dict],", ": typing.Optional[dict] = None,")
                     .replace(
                         ": typing.Optional[builtins.int],",
@@ -31,10 +37,27 @@ fn main() -> Result<()> {
                         ": typing.Optional[builtins.bool])",
                         ": typing.Optional[builtins.bool] = None)",
                     )
+                    // `vars`-shaped params render as Optional[Any] once the
+                    // generic expansion lands; they are always defaulted.
+                    .replace(
+                        ": typing.Optional[typing.Any],",
+                        ": typing.Optional[typing.Any] = None,",
+                    )
+                    .replace(
+                        ": typing.Optional[typing.Any])",
+                        ": typing.Optional[typing.Any] = None)",
+                    )
             } else {
                 line.to_string()
             };
-            line.replace("(self, other: CompiledExpression)", "(self, other: builtins.object)")
+            // pyo3-stub-gen renders a `#[new] fn new(...)` as a plain method
+            // when its first parameter is not `py: Python<'_>` (our VarContext
+            // takes `data` directly); Python constructors are `__new__(cls)`.
+            line.replace(
+                "    def new(self, data:",
+                "    def __new__(cls, data:",
+            )
+            .replace("(self, other: CompiledExpression)", "(self, other: builtins.object)")
                 .replace(
                     "typing.Optional[dict]",
                     "typing.Optional[dict[typing.Any, typing.Any]]",

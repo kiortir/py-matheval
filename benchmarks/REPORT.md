@@ -47,28 +47,28 @@ Expression each library runs per scenario; "—" marks an unsupported scenario (
 
 | Scenario | py_matheval one-off | py_matheval compiled | eval one-off | eval compiled | simpleeval one-off | simpleeval preparsed | asteval one-off | asteval preparsed |
 |---|---|---|---|---|---|---|---|---|
-| arith | 1.55 | 0.29 | 5.55 | **0.09** | 7.90 | 1.49 | 19.11 | 3.52 |
-| arith_vars | 1.98 | 0.57 | 5.40 | **0.13** | 8.79 | 1.57 | 21.74 | 4.61 |
-| funcs | 3.29 | 0.81 | 12.70 | **0.19** | 18.14 | 4.05 | 39.11 | 8.67 |
-| power | 0.95 | 0.28 | 4.03 | **0.08** | 4.36 | 0.56 | 9.98 | 1.88 |
-| cond | 2.26 | 0.39 | 7.19 | **0.11** | 8.67 | 1.18 | 21.31 | 3.85 |
-| logic | 2.86 | 0.49 | 9.85 | **0.10** | 11.13 | 1.77 | 28.81 | 5.05 |
-| chain60 | 11.95 | 0.28 | 31.22 | **0.08** | 95.23 | 44.90 | 197.72 | 51.70 |
-| deep100 | 31.42 | 0.26 | 130.24 | **0.08** | 230.34 | 70.28 | 436.37 | 90.56 |
-| frac | 4.55 | 2.00 | 8.18 | **0.15** | 11.95 | 2.39 | 31.93 | 7.48 |
-| pricing | 3.02 | 1.00 | 7.94 | **0.13** | 11.15 | 1.84 | 25.87 | 4.82 |
-| tiered | 3.24 | 0.44 | 15.88 | **0.13** | 19.26 | 2.60 | 41.20 | 6.70 |
-| scoring | 3.56 | 1.20 | 11.09 | **0.33** | 15.26 | 3.02 | 32.56 | 7.31 |
-| validation | 2.90 | 0.56 | 8.59 | **0.11** | 10.47 | 1.67 | 24.97 | 5.19 |
+| arith | 1.60 | 0.32 | 5.74 | **0.09** | 8.04 | 1.54 | 19.00 | 4.02 |
+| arith_vars | 2.22 | 0.64 | 5.87 | **0.13** | 7.75 | 1.45 | 21.67 | 4.93 |
+| funcs | 3.45 | 0.86 | 12.83 | **0.19** | 18.27 | 4.30 | 40.55 | 9.48 |
+| power | 1.10 | 0.33 | 4.02 | **0.08** | 4.88 | 0.64 | 10.56 | 1.92 |
+| cond | 2.51 | 0.45 | 7.83 | **0.10** | 9.53 | 1.26 | 24.09 | 4.01 |
+| logic | 3.10 | 0.57 | 10.24 | **0.12** | 12.00 | 1.80 | 30.69 | 5.22 |
+| chain60 | 12.68 | 0.33 | 33.19 | **0.08** | 95.68 | 40.03 | 198.63 | 52.05 |
+| deep100 | 31.54 | 0.31 | 128.55 | **0.08** | 254.52 | 69.80 | 438.96 | 91.05 |
+| frac | 4.23 | 1.89 | 8.14 | **0.14** | 11.17 | 2.21 | 31.27 | 7.37 |
+| pricing | 3.16 | 1.18 | 8.02 | **0.13** | 11.59 | 1.91 | 27.04 | 5.55 |
+| tiered | 3.34 | 0.53 | 16.03 | **0.13** | 19.22 | 2.59 | 42.82 | 7.02 |
+| scoring | 3.49 | 1.33 | 11.24 | **0.33** | 14.91 | 3.20 | 33.02 | 7.18 |
+| validation | 2.74 | 0.59 | 9.41 | **0.12** | 10.24 | 1.85 | 32.52 | 6.46 |
 
 Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/op |
 |---|---|
-| py_matheval | **1.17** |
-| eval | 5.54 |
-| simpleeval | 5.75 |
-| asteval | 15.97 |
+| py_matheval | **1.19** |
+| eval | 5.53 |
+| simpleeval | 5.90 |
+| asteval | 16.23 |
 
 ## Heterogeneous batch (100 distinct expressions)
 
@@ -76,23 +76,23 @@ Compile time (`arith_vars`), parse only (best in bold):
 
 | Library | µs/expr |
 |---|---|
-| py_matheval | **3.59** |
-| eval | 12.53 |
-| simpleeval | 15.31 |
-| asteval | 39.47 |
+| py_matheval | **3.63** |
+| eval | 12.71 |
+| simpleeval | 15.13 |
+| asteval | 39.05 |
 
 ## Throughput patterns
 
-Five usage patterns side by side, in column order. **compiled** repeats one fixed pricing expression in a tight loop (µs/op, from the timing table above). **threaded ×6** splits 1000 evaluations of that expression over 6 worker threads in compiled mode; effective µs/op includes thread submit/join and aggregation, and at this µs-scale work unit is dominated by per-call GIL hand-off — it measures threaded overhead, not parallel scaling. **batch1000** evaluates 1000 *distinct* pricing-shape expressions (same formula, per-index constants and names), all precompiled outside the timed region, reported as µs/expr — a different unit and workload from the first two columns. **batch ×6** splits those same 1000 expressions over 6 threads with one batch call per thread — the pattern where releasing the GIL across chunks could pay off (effective µs/expr, same unit as batch1000). Measured here it does not: each thread's `evaluate_shared` call still converts its chunk's variable values into `Decimal` on the GIL before releasing it, so the boundary work serializes and the chunked row lands at or above the serial batch1000 number. **batch1000 shared** runs the same pricing shape with distinctness moved inline (a `unit` multiplier variable, not a literal — no library gets a folding advantage) and all variables taken from one shared context — the rule-engine pattern: each distinct name is converted to `Decimal` once per call and reused across the whole batch, so a small reused context sits at the batch API's fast end and the private-vars batch1000 column is its worst case.
+Five usage patterns side by side, in column order. **compiled** repeats one fixed pricing expression in a tight loop (µs/op, from the timing table above). **threaded ×6** splits 1000 evaluations of that expression over 6 worker threads in compiled mode; effective µs/op includes thread submit/join and aggregation. Since the adaptive GIL release, small expressions run under the GIL and the row measures serialized cost plus mild contention (before that change a per-call release cost ~24 µs/op in hand-offs here). **batch1000** evaluates 1000 *distinct* pricing-shape expressions (same formula, per-index constants and names), all precompiled outside the timed region, reported as µs/expr — a different unit and workload from the first two columns. **batch ×6** splits those same 1000 expressions over 6 threads with one batch call per thread — the pattern where releasing the GIL across chunks could pay off (effective µs/expr, same unit as batch1000). Measured here it does not: each thread's `evaluate_shared` call still converts its chunk's variable values into `Decimal` on the GIL before releasing it, so the boundary work serializes and the chunked row lands at or above the serial batch1000 number. **batch1000 shared** runs the same pricing shape with distinctness moved inline (a `unit` multiplier variable, not a literal — no library gets a folding advantage) and all variables taken from one shared context — the rule-engine pattern: each distinct name is converted to `Decimal` once per call and reused across the whole batch, so a small reused context sits at the batch API's fast end and the private-vars batch1000 column is its worst case.
 
 Batch is a capability difference, not just a speed one: only py_matheval ships batch APIs (`evaluate_shared` / `evaluate_batch` / `evaluate_many` — one crossing into Rust for the whole run, gas renewed per expression or pair). The other libraries have no batch API, so their best available batch is a Python loop over prebuilt artifacts — that loop is charged to them as part of using them, exactly as py_matheval's batch call is charged to it.
 
 | Library | compiled (µs/op) | threaded ×6 (eff. µs/op) | batch1000 (µs/expr) | batch ×6 (eff. µs/expr) | batch1000 shared (µs/expr) |
 |---|---|---|---|---|---|
-| py_matheval | 1.00 | 1.95 | 2.19 | 2.80 | 0.54 |
-| eval | 0.13 | 0.71 | 0.20 | 0.86 | 0.15 |
-| simpleeval | 1.84 | 2.65 | 2.29 | 3.22 | 2.79 |
-| asteval | 4.82 | 6.20 | 5.81 | 6.84 | 7.11 |
+| py_matheval | 1.18 | 1.86 | 2.12 | 2.79 | 0.57 |
+| eval | 0.13 | 0.69 | 0.20 | 0.86 | 0.14 |
+| simpleeval | 1.91 | 2.71 | 2.23 | 3.18 | 2.91 |
+| asteval | 5.55 | 6.21 | 5.81 | 6.89 | 7.63 |
 
 ## Batch surfaces (100-item workload)
 
@@ -100,7 +100,7 @@ The py_matheval batch APIs — plus the shared surface backed by a pre-converted
 
 | API | µs/item |
 |---|---|
-| evaluate_many 1×100 dicts | 0.40 |
+| evaluate_many 1×100 dicts | 0.42 |
 | evaluate_shared 100 exprs × 1 dict | 0.28 |
 | evaluate_shared 100 exprs × 1 VarContext | 0.27 |
 | evaluate_batch 100 pairs | 0.38 |

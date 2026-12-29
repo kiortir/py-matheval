@@ -265,7 +265,7 @@ Capability matrix from the [benchmark report](benchmarks/REPORT.md);
 | Comparisons `< <= == != >= >` | ✓ | ✓ | ✓ | ✓ |
 | Short-circuit logic `and` / `or` / `not` | ✓ | ✓ | ✓ | ✓ |
 | Conditional | `if(c, a, b)` / `c ? a : b` (lazy) | `a if c else b` | `a if c else b` | `a if c else b` |
-| Variables | `vars` dict | globals dict | `names` dict | symtable |
+| Variables | `vars` dict or `VarContext` | globals dict | `names` dict | symtable |
 | Function set | fixed built-ins (`min`, `max`, `sqrt`, `abs`, `floor`, `ceil`, `sum`, `average`, `add`, `mul`, `round`) + per-call user functions (`functions=`) | any Python callable | user whitelist dict | built-ins + symtable injection |
 | Loops & assignments | — | — (expression-only; `exec` would) | — | ✓ (`for`, `while`) |
 | Exact Decimal arithmetic | ✓ | — (float) | — (float) | — (float) |
@@ -286,14 +286,14 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.56        | 5.90 | 8.64       | 22.17   |
-| compiled arithmetic       | 0.34        | 0.10 | 1.77       | 4.57    |
-| function calls (compiled) | 0.90        | 0.22 | 4.58       | 9.79    |
-| compiled pricing          | 1.21        | 0.15 | 1.92       | 5.91    |
-| threaded ×6 (eff. µs/op)  | 2.12        | 0.78 | 2.93       | 7.02    |
-| batch of 1000, private vars (µs/expr) | 2.83 | 0.22 | 2.55    | 6.63    |
-| threaded batch ×6 (µs/expr) | 3.26      | 0.91 | 3.49       | 7.66   |
-| batch of 1000, shared ctx (µs/expr) | 0.62 | 0.18 | 3.25    | 8.43    |
+| one-off arithmetic        | 1.60        | 5.74 | 8.04       | 19.00   |
+| compiled arithmetic       | 0.32        | 0.09 | 1.54       | 4.02    |
+| function calls (compiled) | 0.86        | 0.19 | 4.30       | 9.48    |
+| compiled pricing          | 1.18        | 0.13 | 1.91       | 5.55    |
+| threaded ×6 (eff. µs/op)  | 1.86        | 0.69 | 2.71       | 6.21    |
+| batch of 1000, private vars (µs/expr) | 2.12 | 0.20 | 2.23    | 5.81    |
+| threaded batch ×6 (µs/expr) | 2.79      | 0.86 | 3.18       | 6.89   |
+| batch of 1000, shared ctx (µs/expr) | 0.57 | 0.14 | 2.91    | 7.63    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -306,7 +306,7 @@ Three patterns worth reading out of these numbers:
   the GIL only when a run is large enough to amortize the hand-off
   (adaptive by op count; `release_gil=` forces it), so small expressions
   no longer pay a GIL round trip per call — before this change, threaded
-  ×6 pricing ran at 21 µs/op, now it runs at 2.1 µs/op.
+  ×6 pricing ran at 21 µs/op, now it runs at 1.9 µs/op.
 - Batching is a capability difference, and it is where the GIL release
   can pay off: one `evaluate_shared` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
@@ -330,8 +330,8 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.62 µs/expr, about 5.2× faster than simpleeval's
-batch loop over the same shared context (3.25 µs/expr). For
+variable context runs at 0.57 µs/expr, about 5.1× faster than simpleeval's
+batch loop over the same shared context (2.91 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 

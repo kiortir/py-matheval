@@ -667,7 +667,8 @@ impl CompiledExpression {
 /// Compile and evaluate an expression in one step.
 ///
 /// Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-/// gas, functions)`; the compiled form is not retained.
+/// gas, functions, release_gil)`; the compiled form is not retained. The
+/// same adaptive GIL release and `release_gil=` override apply.
 ///
 /// Example:
 ///     >>> import py_matheval

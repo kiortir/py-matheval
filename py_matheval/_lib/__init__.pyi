@@ -191,7 +191,7 @@ class VarContext:
     >>> CompiledExpression("a + b * 2").evaluate(ctx)
     Decimal('11')
     """
-    def new(self, data: typing.Optional[dict[typing.Any, typing.Any]] = None) -> VarContext: ...
+    def __new__(cls, data: typing.Optional[dict[typing.Any, typing.Any]] = None) -> VarContext: ...
     def update(self, data: dict) -> None:
         r"""
         Merge `data` into the table, converting every entry eagerly.
@@ -206,7 +206,7 @@ class VarContext:
     def __len__(self) -> builtins.int: ...
     def __repr__(self) -> builtins.str: ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[typing.Any], gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
+def evaluate(expression: builtins.str, vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     
@@ -278,7 +278,7 @@ def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Option
         [Decimal('11'), Decimal('12')]
     """
 
-def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[typing.Any], gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate many compiled expressions against a single shared variable
     context.

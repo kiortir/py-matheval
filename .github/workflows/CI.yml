@@ -201,7 +201,9 @@ jobs:
       - name: Build wheel for CPython 3.14t
         # Test-only wheel: skip the manylinux compliance pass (host glibc is
         # newer than manylinux_2_17) — this wheel is never published.
-        run: uvx maturin build --release --out dist -i 3.14t --manylinux off
+        # Pinned: the generator emits no free-threaded jobs, this job is hand-
+        # maintained; pin the tool so the test wheel stays reproducible.
+        run: uvx --from "maturin==1.17.3" maturin build --release --out dist -i 3.14t --manylinux off
       - name: Install wheel and pytest
         run: |
           uv venv --python 3.14t .venv-ft
