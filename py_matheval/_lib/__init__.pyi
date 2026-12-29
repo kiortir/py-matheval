@@ -119,13 +119,14 @@ class CompiledExpression:
     def __eq__(self, other: builtins.object) -> builtins.bool: ...
     def __reduce__(self) -> tuple[typing.Any, tuple[builtins.str], tuple[typing.Optional[builtins.str], builtins.int]]: ...
     def __setstate__(self, state: tuple[typing.Optional[builtins.str], builtins.int]) -> None: ...
-    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
+    def evaluate(self, vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
         r"""
         Evaluate the compiled expression.
         
         Args:
-            vars: Mapping of variable names (or `"{uuid}"` keys) to values
-                (`Decimal`, `int`, `float` or numeric `str`).
+            vars: A `dict` or `VarContext` mapping variable names (or
+                `"{uuid}"` keys) to values (`Decimal`, `int`, `float` or
+                numeric `str`); `None` for an empty context.
             gas: Optional gas limit. Light operations cost 1, arithmetic and
                 function calls cost 3, `a ^ b` costs 1 + ceil(|b|).
         
@@ -140,7 +141,8 @@ class CompiledExpression:
             ValueError: If `gas` is negative.
         
         Args:
-            vars: Variables the expression reads; extra keys are ignored.
+            vars: A `dict` or `VarContext`; the expression reads what it
+                needs and extra keys are ignored.
             gas: Gas budget (default unmetered).
             functions: User callables for names outside the builtin set;
                 lazy binding, unused entries inert, built-in names rejected.
@@ -204,7 +206,7 @@ class VarContext:
     def __len__(self) -> builtins.int: ...
     def __repr__(self) -> builtins.str: ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
+def evaluate(expression: builtins.str, vars: typing.Optional[typing.Any], gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     
@@ -217,7 +219,7 @@ def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, ty
         Decimal('1024')
     """
 
-def evaluate_batch(pairs: typing.Sequence[tuple[CompiledExpression, typing.Optional[dict[typing.Any, typing.Any]]]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_batch(pairs: typing.Sequence[tuple[CompiledExpression, typing.Optional[typing.Any]]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate many `(expression, vars)` pairs in one call.
     
@@ -226,8 +228,8 @@ def evaluate_batch(pairs: typing.Sequence[tuple[CompiledExpression, typing.Optio
     GIL is held, then every run executes in a single GIL-free pass.
     
     Args:
-        pairs: A list of `(expression, vars)` tuples; `vars` is a dict or
-            `None` for an empty context.
+        pairs: A list of `(expression, vars)` tuples; `vars` is a dict,
+            `VarContext` or `None` for an empty context.
         gas: Gas limit, renewed for each pair.
     
     Raises:
@@ -245,7 +247,7 @@ def evaluate_batch(pairs: typing.Sequence[tuple[CompiledExpression, typing.Optio
         [Decimal('11')]
     """
 
-def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Optional[dict[typing.Any, typing.Any]]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Optional[typing.Any]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate one expression against many variable dicts in one call.
     
@@ -256,8 +258,9 @@ def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Option
     
     Args:
         expr: The `CompiledExpression` to evaluate.
-        dicts: One variables dict per result entry; `None` entries evaluate
-            with an empty context.
+        dicts: One variables argument per result entry (`dict`,
+            `VarContext` or `None`); `None` entries evaluate with an empty
+            context.
         gas: Gas limit, renewed for each dict.
     
     Raises:
@@ -275,7 +278,7 @@ def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Option
         [Decimal('11'), Decimal('12')]
     """
 
-def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[typing.Any], gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
     r"""
     Evaluate many compiled expressions against a single shared variable
     context.
@@ -287,7 +290,7 @@ def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typi
     
     Args:
         expressions: A list of `CompiledExpression` objects.
-        vars: Variables shared by all expressions.
+        vars: A `dict` or `VarContext` shared by all expressions.
         gas: Gas limit renewed for each expression.
         functions: User callables shared by all expressions; every name any
             expression calls must be present, unused entries are inert.

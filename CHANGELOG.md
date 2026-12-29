@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Changed:** every vars-shaped parameter (`CompiledExpression.evaluate`,
+  `evaluate`, `evaluate_shared`, `evaluate_batch`, `evaluate_many`) now
+  accepts a `VarContext` alongside a `dict`. A wrong-typed argument
+  raises `TypeError: vars must be a dict, VarContext or None` (previously
+  pyo3's generic signature error).
 - **Breaking:** `evaluate_batch(pairs, gas=None)` now takes a list of
   `(expression, vars)` pairs and binds each pair against its own context
   (two-phase: all binds on the GIL, then one GIL-free pass; gas renews per

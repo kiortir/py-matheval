@@ -15,6 +15,7 @@ use std::sync::Mutex;
 
 #[cfg(feature = "stub-gen")]
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pymethods};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -113,6 +114,35 @@ impl VarContext {
             Err(_) => "VarContext(<poisoned>)".to_string(),
         }
     }
+}
+
+/// A resolved vars argument: a dict still to bind, or an already-converted
+/// snapshot taken from a `VarContext`.
+pub(crate) enum Vars<'py> {
+    Dict(Bound<'py, PyDict>),
+    Snapshot(Context),
+}
+
+/// Resolve a vars-shaped argument at a run entry point.
+///
+/// A `VarContext` is snapshotted (clone under its lock, no per-value
+/// conversion); a `dict` is passed through for the caller's bind path;
+/// `None` resolves to no context; anything else is the contract TypeError.
+pub(crate) fn resolve_vars<'py>(
+    arg: Option<&Bound<'py, PyAny>>,
+) -> PyResult<Option<Vars<'py>>> {
+    let Some(any) = arg else {
+        return Ok(None);
+    };
+    if let Ok(vc) = any.downcast::<VarContext>() {
+        return Ok(Some(Vars::Snapshot(snapshot(&vc.borrow()))));
+    }
+    if let Ok(dict) = any.cast::<PyDict>() {
+        return Ok(Some(Vars::Dict(dict.clone())));
+    }
+    Err(PyTypeError::new_err(
+        "vars must be a dict, VarContext or None",
+    ))
 }
 
 /// Clone the converted table (call-boundary snapshot).

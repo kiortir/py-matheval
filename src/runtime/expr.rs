@@ -4,6 +4,7 @@ use crate::vm::vm::{run, BUILTIN_NAMES};
 use crate::vm::errors::VmError;
 use crate::parser::ast::VarId;
 use crate::parser::parser::{DEFAULT_MAX_DEPTH, MAX_ALLOWED_DEPTH};
+use super::var_context::{resolve_vars, Vars};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods, PyType};
 use pyo3::sync::OnceLockExt;
 use pyo3::{Bound, Py, PyAny, PyRef, PyResult, Python, pyclass, pyfunction, pymethods};
@@ -571,8 +572,9 @@ impl CompiledExpression {
     /// Evaluate the compiled expression.
     ///
     /// Args:
-    ///     vars: Mapping of variable names (or `"{uuid}"` keys) to values
-    ///         (`Decimal`, `int`, `float` or numeric `str`).
+    ///     vars: A `dict` or `VarContext` mapping variable names (or
+    ///         `"{uuid}"` keys) to values (`Decimal`, `int`, `float` or
+    ///         numeric `str`); `None` for an empty context.
     ///     gas: Optional gas limit. Light operations cost 1, arithmetic and
     ///         function calls cost 3, `a ^ b` costs 1 + ceil(|b|).
     ///
@@ -587,7 +589,8 @@ impl CompiledExpression {
     ///     ValueError: If `gas` is negative.
     ///
     /// Args:
-    ///     vars: Variables the expression reads; extra keys are ignored.
+    ///     vars: A `dict` or `VarContext`; the expression reads what it
+    ///         needs and extra keys are ignored.
     ///     gas: Gas budget (default unmetered).
     ///     functions: User callables for names outside the builtin set;
     ///         lazy binding, unused entries inert, built-in names rejected.
@@ -610,7 +613,7 @@ impl CompiledExpression {
     fn evaluate(
         &self,
         py: Python<'_>,
-        vars: Option<Bound<'_, PyDict>>,
+        vars: Option<Bound<'_, PyAny>>,
         gas: Option<i64>,
         functions: Option<Bound<'_, PyDict>>,
         release_gil: Option<bool>,
@@ -618,8 +621,9 @@ impl CompiledExpression {
         let gas_limit = gas_limit_of(gas)?;
 
         let needed = self.needed_varids();
-        let mut ctx = match vars {
-            Some(dict) => {
+        let mut ctx = match resolve_vars(vars.as_ref())? {
+            Some(Vars::Snapshot(snap)) => snap,
+            Some(Vars::Dict(dict)) => {
                 let cache = self.key_cache.get_or_init(|| {
                     needed
                         .iter()
@@ -675,7 +679,7 @@ impl CompiledExpression {
 pub(crate) fn evaluate(
     py: Python<'_>,
     expression: &str,
-    vars: Option<Bound<'_, PyDict>>,
+    vars: Option<Bound<'_, PyAny>>,
     gas: Option<i64>,
     max_depth: Option<i64>,
     functions: Option<Bound<'_, PyDict>>,
@@ -695,7 +699,7 @@ pub(crate) fn evaluate(
 ///
 /// Args:
 ///     expressions: A list of `CompiledExpression` objects.
-///     vars: Variables shared by all expressions.
+///     vars: A `dict` or `VarContext` shared by all expressions.
 ///     gas: Gas limit renewed for each expression.
 ///     functions: User callables shared by all expressions; every name any
 ///         expression calls must be present, unused entries are inert.
@@ -715,7 +719,7 @@ pub(crate) fn evaluate(
 pub(crate) fn evaluate_shared(
     py: Python<'_>,
     expressions: Vec<PyRef<CompiledExpression>>,
-    vars: Option<Bound<'_, PyDict>>,
+    vars: Option<Bound<'_, PyAny>>,
     gas: Option<i64>,
     functions: Option<Bound<'_, PyDict>>,
 ) -> PyResult<Vec<Decimal>> {
@@ -748,8 +752,9 @@ pub(crate) fn evaluate_shared(
                 }
             }
         }
-        let mut ctx = match vars {
-            Some(dict) => bind_vars(&dict, &needed)?,
+        let mut ctx = match resolve_vars(vars.as_ref())? {
+            Some(Vars::Snapshot(snap)) => snap,
+            Some(Vars::Dict(dict)) => bind_vars(&dict, &needed)?,
             None => Context::with_capacity(needed.len()),
         };
         if let Some(functions) = functions {
@@ -775,8 +780,8 @@ pub(crate) fn evaluate_shared(
 /// GIL is held, then every run executes in a single GIL-free pass.
 ///
 /// Args:
-///     pairs: A list of `(expression, vars)` tuples; `vars` is a dict or
-///         `None` for an empty context.
+///     pairs: A list of `(expression, vars)` tuples; `vars` is a dict,
+///         `VarContext` or `None` for an empty context.
 ///     gas: Gas limit, renewed for each pair.
 ///
 /// Raises:
@@ -797,7 +802,7 @@ pub(crate) fn evaluate_shared(
 #[pyo3(signature = (pairs, gas = None))]
 pub(crate) fn evaluate_batch(
     py: Python<'_>,
-    pairs: Vec<(PyRef<'_, CompiledExpression>, Option<Bound<'_, PyDict>>)>,
+    pairs: Vec<(PyRef<'_, CompiledExpression>, Option<Bound<'_, PyAny>>)>,
     gas: Option<i64>,
 ) -> PyResult<Vec<Decimal>> {
     let gas_limit = gas_limit_of(gas)?;
@@ -807,8 +812,9 @@ pub(crate) fn evaluate_batch(
     let mut contexts = Vec::with_capacity(pairs.len());
     for (expr, vars) in &pairs {
         let needed = expr.needed_varids();
-        let ctx = match vars {
-            Some(dict) => {
+        let ctx = match resolve_vars(vars.as_ref())? {
+            Some(Vars::Snapshot(snap)) => snap,
+            Some(Vars::Dict(dict)) => {
                 let cache = expr.key_cache.get_or_init(|| {
                     needed
                         .iter()
@@ -823,7 +829,7 @@ pub(crate) fn evaluate_batch(
                         })
                         .collect()
                 });
-                bind_vars_cached(py, dict, cache)?
+                bind_vars_cached(py, &dict, cache)?
             }
             None => Context::with_capacity(needed.len()),
         };
@@ -851,8 +857,9 @@ pub(crate) fn evaluate_batch(
 ///
 /// Args:
 ///     expr: The `CompiledExpression` to evaluate.
-///     dicts: One variables dict per result entry; `None` entries evaluate
-///         with an empty context.
+///     dicts: One variables argument per result entry (`dict`,
+///         `VarContext` or `None`); `None` entries evaluate with an empty
+///         context.
 ///     gas: Gas limit, renewed for each dict.
 ///
 /// Raises:
@@ -874,7 +881,7 @@ pub(crate) fn evaluate_batch(
 pub(crate) fn evaluate_many(
     py: Python<'_>,
     expr: PyRef<'_, CompiledExpression>,
-    dicts: Vec<Option<Bound<'_, PyDict>>>,
+    dicts: Vec<Option<Bound<'_, PyAny>>>,
     gas: Option<i64>,
 ) -> PyResult<Vec<Decimal>> {
     let gas_limit = gas_limit_of(gas)?;
@@ -898,8 +905,9 @@ pub(crate) fn evaluate_many(
     // before a single run executes.
     let mut contexts = Vec::with_capacity(dicts.len());
     for dict in &dicts {
-        match dict {
-            Some(dict) => contexts.push(bind_vars_cached(py, dict, cache)?),
+        match resolve_vars(dict.as_ref())? {
+            Some(Vars::Dict(dict)) => contexts.push(bind_vars_cached(py, &dict, cache)?),
+            Some(Vars::Snapshot(snap)) => contexts.push(snap),
             None => contexts.push(Context::with_capacity(needed.len())),
         }
     }
@@ -986,7 +994,7 @@ mod tests {
             dict.set_item("b", 1i64).unwrap();
             let compiled = CompiledExpression::new(py, "a + 1", None).unwrap();
             let err = compiled
-                .evaluate(py, Some(dict), None, None, None)
+                .evaluate(py, Some(dict.clone().into_any()), None, None, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("Variable not found: a"), "got: {err}");
@@ -1013,7 +1021,7 @@ mod tests {
             dict.set_item("a", 1i64).unwrap();
             dict.set_item("b", 2i64).unwrap();
             dict.set_item("c", 3i64).unwrap();
-            let results = evaluate_shared(py, exprs, Some(dict), None, None).unwrap();
+            let results = evaluate_shared(py, exprs, Some(dict.into_any()), None, None).unwrap();
             assert_eq!(
                 results,
                 vec![Decimal::from(3), Decimal::from(5), Decimal::from(4)]
@@ -1162,7 +1170,7 @@ mod tests {
                 };
                 let dict = PyDict::new(py);
                 dict.set_item(key, 10).unwrap();
-                assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None, None).unwrap(), Decimal::from(11), "{label} string key must bind");
+                assert_eq!(expr.evaluate(py, Some(dict.clone().into_any()), None, None, None).unwrap(), Decimal::from(11), "{label} string key must bind");
             }
             // uuid-object key binds through the object-scan fallback.
             let expr = CompiledExpression {
@@ -1176,7 +1184,7 @@ mod tests {
             let obj = uuid_mod.getattr("UUID").unwrap().call1((u,)).unwrap();
             let dict = PyDict::new(py);
             dict.set_item(obj, 10).unwrap();
-            assert_eq!(expr.evaluate(py, Some(dict.clone()), None, None, None).unwrap(), Decimal::from(11));
+            assert_eq!(expr.evaluate(py, Some(dict.clone().into_any()), None, None, None).unwrap(), Decimal::from(11));
         });
     }
 
@@ -1200,7 +1208,7 @@ mod tests {
                         dict.set_item("a", 41).unwrap();
                         for _ in 0..100 {
                             let got = expr
-                                .evaluate(py, Some(dict.clone()), None, None, None)
+                                .evaluate(py, Some(dict.clone().into_any()), None, None, None)
                                 .unwrap();
                             assert_eq!(got, Decimal::from(42));
                         }
@@ -1377,12 +1385,12 @@ mod tests {
             }
             // Forced under-GIL run still enforces gas.
             let err = expr
-                .evaluate(py, Some(dict.clone()), Some(10), None, Some(false))
+                .evaluate(py, Some(dict.clone().into_any()), Some(10), None, Some(false))
                 .unwrap_err();
             assert!(err.to_string().contains("Gas"), "{err}");
             // Forced under-GIL run returns the same exact result.
             let got = expr
-                .evaluate(py, Some(dict), Some(10_000), None, Some(false))
+                .evaluate(py, Some(dict.into_any()), Some(10_000), None, Some(false))
                 .unwrap();
             assert_eq!(got, Decimal::from(60u8));
         });

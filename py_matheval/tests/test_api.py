@@ -489,3 +489,98 @@ class TestVarContext:
         assert len(ctx) == 2
         ctx.update({"a": 7})  # overwrite
         assert len(ctx) == 2
+
+
+class TestVarContextAcceptance:
+    """VarContext accepted at every vars-shaped entry point (Task 4)."""
+
+    def test_accepted_everywhere(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 2})
+        e1, e2 = CompiledExpression("a + 1"), CompiledExpression("a * 2")
+        assert e1.evaluate(ctx) == Decimal("3")
+        assert evaluate("a + 1", ctx) == Decimal("3")
+        assert evaluate_shared([e1, e2], vars=ctx) == [Decimal("3"), Decimal("4")]
+        assert evaluate_batch([(e1, ctx), (e2, {"a": 2})]) == [
+            Decimal("3"),
+            Decimal("4"),
+        ]
+        assert evaluate_many(
+            CompiledExpression("2 ^ 3"), [ctx, {"a": 1}, None]
+        ) == [Decimal("8"), Decimal("8"), Decimal("8")]
+
+    def test_uuid_keys_resolve_like_dict_path(self):
+        from py_matheval import VarContext
+
+        key = "{550e8400-e29b-41d4-a716-446655440000}"
+        ctx = VarContext({"a": 2, key: 5})
+        expr = CompiledExpression(f"a + {key}")
+        assert expr.evaluate(ctx) == expr.evaluate({"a": 2, key: 5}) == Decimal("7")
+
+    def test_missing_name_error_same_as_dict(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"b": 1})
+        expr = CompiledExpression("a + b")
+        with pytest.raises(RuntimeError, match="a"):
+            expr.evaluate(ctx)
+        with pytest.raises(RuntimeError, match="a"):
+            expr.evaluate({"b": 1})
+
+    def test_update_error_texts_match_dict_path(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext()
+        with pytest.raises(TypeError, match="Unsupported value type"):
+            ctx.update({"a": [1]})
+        with pytest.raises(ValueError, match="Invalid numeric string for key"):
+            ctx.update({"a": "xx"})
+
+    def test_isolation_from_source_dict(self):
+        from py_matheval import VarContext
+
+        d = {"a": 1}
+        ctx = VarContext(d)
+        d["a"] = 100
+        assert CompiledExpression("a").evaluate(ctx) == Decimal("1")
+
+    def test_update_visible_next_call(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 1})
+        expr = CompiledExpression("a")
+        assert expr.evaluate(ctx) == Decimal("1")
+        ctx.update({"a": 5})
+        assert expr.evaluate(ctx) == Decimal("5")
+
+    def test_vars_type_error_text(self):
+        from py_matheval import VarContext
+
+        with pytest.raises(TypeError, match="vars must be a dict, VarContext or None"):
+            CompiledExpression("a").evaluate(42)
+        with pytest.raises(TypeError, match="vars must be a dict, VarContext or None"):
+            evaluate("a", 42)
+        with pytest.raises(TypeError, match="vars must be a dict, VarContext or None"):
+            evaluate_shared([CompiledExpression("a")], vars=42)
+
+    def test_threads_share_varcontext(self):
+        from py_matheval import VarContext
+
+        ctx = VarContext({"a": 2})
+        expr = CompiledExpression("a * 3")
+        n_threads, per = 6, 100
+        results = [None] * n_threads
+
+        def work(i):
+            acc = Decimal(0)
+            for _ in range(per):
+                acc += expr.evaluate(ctx)
+            results[i] = acc
+
+        threads = [threading.Thread(target=work, args=(i,)) for i in range(n_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert sum(results) == Decimal("6") * per * n_threads
