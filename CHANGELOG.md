@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-31
 
 ### Added
 
@@ -90,10 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workloads), `adapters.py` (per-library runners + verification gate),
   `timing.py` (timing harness), `sections.py` (hetero batch, throughput
   patterns, batch surfaces), `report.py` + `report_template.md`
-  (Jinja2-rendered REPORT.md). The CLI is unchanged and a golden test
-  pins the rendered report byte-exactly; the capability matrix is
-  synced to the README (Power `^`/`**`, VarContext, `functions=`
-  user callables, GIL and security-model wording).
+  (Jinja2-rendered REPORT.md). The CLI is unchanged; the capability
+  matrix is synced to the README (Power `^`/`**`, VarContext,
+  `functions=` user callables, GIL and security-model wording).
 
 ## [0.6.1] - 2026-12-17
 
