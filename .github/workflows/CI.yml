@@ -5,7 +5,10 @@
 #
 # NOTE: the `test`, `freethreaded`, `test-freethreaded` and
 # `bench-typecheck` jobs are hand-maintained additions (the generator does
-# not emit them); re-apply after regenerating.
+# not emit them); re-apply after regenerating. So are the triggers
+# (`paths-ignore` for docs-only changes), the `concurrency` block and the
+# `if:` gate on the wheel jobs (linux, musllinux, windows, macos,
+# freethreaded, sdist) that limits them to tags and workflow_dispatch.
 name: CI
 
 on:
@@ -15,14 +18,29 @@ on:
       - master
     tags:
       - '*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.superpowers/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.superpowers/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to the same PR (or main) cancels the superseded run; tag
+# release runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   linux:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -58,6 +76,7 @@ jobs:
           path: dist
 
   musllinux:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -89,6 +108,7 @@ jobs:
           path: dist
 
   windows:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -121,6 +141,7 @@ jobs:
           path: dist
 
   macos:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -173,6 +194,7 @@ jobs:
   freethreaded:
     # cp314t wheels: build inside the manylinux image, which ships a
     # free-threaded CPython 3.14 (the generator cannot express this yet).
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -231,6 +253,7 @@ jobs:
         run: .venv/bin/basedpyright benchmarks
 
   sdist:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
