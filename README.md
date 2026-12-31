@@ -27,7 +27,7 @@ arithmetic, gas metering, and nesting-depth limits, powered by Rust.
   synonym `if(cond, a, b)` evaluate only the selected branch (compiled to
   jump bytecode, no new opcodes).
 - **Explicit GIL policy** — all batch APIs release the GIL and run the
-  whole batch outside it (unchanged contract). Single runs hold the GIL
+  whole batch outside it. Single runs hold the GIL
   unless you pass `release_gil=True` for that call — no size heuristic.
   Pass `True` for long-running work (huge exponents like `x ^ 10000000`)
   so threads stay live while it computes. On free-threaded CPython
@@ -141,7 +141,7 @@ aborts the batch.
   dict, so a very large batch is O(N) memory during the run phase.
 - `evaluate_shared(expressions, vars=...)` — many expressions against one
   shared context; the context holds the union of all expressions' needed
-  names (the rule-engine pattern, the former `evaluate_batch()` form).
+  names (the rule-engine pattern).
 - `evaluate_batch(pairs)` — `(expression, vars)` pairs, each bound against
   its own context; per-pair binding reuses each expression's cached needed
   names. Same O(N) contexts note as `evaluate_many()`.
@@ -286,14 +286,14 @@ matrix: [benchmarks/REPORT.md](benchmarks/REPORT.md).
 
 | Scenario (µs/op)          | py_matheval | eval | simpleeval | asteval |
 |---------------------------|------------:|-----:|-----------:|--------:|
-| one-off arithmetic        | 1.60        | 5.74 | 8.04       | 19.00   |
-| compiled arithmetic       | 0.32        | 0.09 | 1.54       | 4.02    |
-| function calls (compiled) | 0.86        | 0.19 | 4.30       | 9.48    |
-| compiled pricing          | 1.18        | 0.13 | 1.91       | 5.55    |
-| threaded ×6 (eff. µs/op)  | 1.86        | 0.69 | 2.71       | 6.21    |
-| batch of 1000, private vars (µs/expr) | 2.12 | 0.20 | 2.23    | 5.81    |
-| threaded batch ×6 (µs/expr) | 2.79      | 0.86 | 3.18       | 6.89   |
-| batch of 1000, shared ctx (µs/expr) | 0.57 | 0.14 | 2.91    | 7.63    |
+| one-off arithmetic        | 1.62        | 6.84 | 9.58       | 19.64   |
+| compiled arithmetic       | 0.34        | 0.09 | 2.18       | 4.24    |
+| function calls (compiled) | 0.82        | 0.22 | 4.36       | 10.12   |
+| compiled pricing          | 1.11        | 0.14 | 1.89       | 5.65    |
+| threaded ×6 (eff. µs/op)  | 2.12        | 0.74 | 2.72       | 6.61    |
+| batch of 1000, private vars (µs/expr) | 2.34 | 0.21 | 2.62    | 6.18    |
+| threaded batch ×6 (µs/expr) | 3.13      | 1.01 | 3.84       | 7.91   |
+| batch of 1000, shared ctx (µs/expr) | 0.57 | 0.17 | 3.09    | 8.00    |
 
 `eval` is faster on raw throughput because it compiles to CPython bytecode
 with no safety layer — no `Decimal` exactness, no gas budget, no depth
@@ -306,8 +306,8 @@ Three patterns worth reading out of these numbers:
   single runs hold the GIL unless you pass `release_gil=True` explicitly,
   so threaded small-expression loops serialize under the GIL by choice.
   The explicit opt-in is what buys parallelism for heavier per-call work
-  (see [benchmarks/REPORT.md](benchmarks/REPORT.md) for the hand-off
-  cost measured when the policy was calibrated).
+  (the per-call hand-off cost is measured in
+  [benchmarks/REPORT.md](benchmarks/REPORT.md)).
 - Batching is a capability difference, and it is where the GIL release
   can pay off: one `evaluate_shared` call evaluates 1000 distinct
   expressions in a single Rust crossing, while every other library's best
@@ -331,8 +331,8 @@ pattern — many expressions against one shared variable context (pricing
 tables, line items, per-customer rules) evaluated at a single Rust
 crossing per batch; batches that reuse a small context run at the batch
 API's fast end — in the report, a 1000-expression batch over one shared
-variable context runs at 0.57 µs/expr, about 5.1× faster than simpleeval's
-batch loop over the same shared context (2.91 µs/expr). For
+variable context runs at 0.57 µs/expr, about 5.4× faster than simpleeval's
+batch loop over the same shared context (3.09 µs/expr). For
 float-tolerant workloads the float-based alternatives are fine —
 py_matheval is the exact-and-bounded one.
 
@@ -357,6 +357,11 @@ test/local wheel; PyPI uploads need the manylinux build from CI).
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development setup, build instructions, and testing.
+
+To re-run the benchmark report: `uv pip install --group bench` (once), then
+`.venv/bin/python benchmarks/run_bench.py` — it re-verifies every adapter,
+re-times all scenarios and rewrites `benchmarks/REPORT.md`; `--check`
+verifies adapter correctness without timing.
 
 ## License
 
