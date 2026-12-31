@@ -37,7 +37,7 @@ manylinux = "manylinux2014"
 testpaths = ["py_matheval/tests", "benchmarks/tests"]
 
 [dependency-groups]
-bench = ["simpleeval", "asteval", "jinja2"]
+bench = ["simpleeval", "asteval", "jinja2", "pytest"]
 typing = ["basedpyright"]
 
 [tool.basedpyright]
