@@ -5,7 +5,94 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-31
+
+### Added
+
+- Free-threaded CPython support (3.14t): CI builds a `cp314t` wheel and
+  runs the pytest suite under a GIL-free interpreter; evaluation scales
+  across threads for real on free-threaded builds. The trove classifier
+  `Programming Language :: Python :: Free Threading` is declared.
+- `VarContext(data=None)`: a pre-converted variable table. Every entry
+  converts eagerly at construction/`update()` (same rules and error
+  texts as dict binding; the update is atomic on failure). Accepted
+  anywhere a vars dict is accepted; evaluation clones the table instead
+  of re-reading Python values. Not a mapping, not picklable.
+- `evaluate_shared(expressions, vars=None, gas=None, functions=None)`:
+  evaluate many expressions against one shared variable context — the
+  former `evaluate_batch()` behavior (union binding, one GIL-free run
+  loop).
+- `evaluate_many(expr, dicts, gas=None)`: evaluate one expression against
+  many variable dicts in one call. All contexts bind on the GIL, then every
+  run executes in a single GIL-free pass (O(N) contexts alive during the run
+  phase); gas renews per dict; `None` entries mean an empty context; the
+  first failure aborts the batch.
+- User-registered functions: `functions={name: callable}` on `evaluate()`,
+  `evaluate_shared()`, and `CompiledExpression.evaluate()`. Lazy binding
+  (only called names must be present, unused entries inert), `Decimal`
+  args, return values converted like variable values, user exceptions
+  propagate unchanged; a name shadowing a built-in raises `ValueError`
+  at bind time; each call costs 3 gas before the callable runs;
+  bytecode serialization unchanged.
+- `**` as a synonym of the power operator `^`: same precedence
+  (right-associative), same gas cost (`1 + ⌈|exponent|⌉`), same
+  bytecode. `2 ** 3 ** 2 == 512`, mixed spellings chain freely
+  (`2 ** 3 ^ 2 == 512`).
+- `basedpyright` type checking for the benchmarks package: run via
+  `uv run --group typing basedpyright benchmarks`; enforced by a new
+  `bench-typecheck` CI job (installs the `bench` and `typing`
+  dependency groups — no Rust build, py_matheval resolves through the
+  in-tree `py.typed` + `_lib` stub).
+
+### Changed
+
+- **Changed:** every vars-shaped parameter (`CompiledExpression.evaluate`,
+  `evaluate`, `evaluate_shared`, `evaluate_batch`, `evaluate_many`) now
+  accepts a `VarContext` alongside a `dict`. A wrong-typed argument
+  raises `TypeError: vars must be a dict, VarContext or None` (previously
+  pyo3's generic signature error).
+- **Breaking:** `evaluate_batch(pairs, gas=None)` now takes a list of
+  `(expression, vars)` pairs and binds each pair against its own context
+  (two-phase: all binds on the GIL, then one GIL-free pass; gas renews per
+  pair). The shared-dict form moved to `evaluate_shared()`.
+- **Breaking:** the GIL policy for single runs is now explicit: `evaluate`
+  and `CompiledExpression.evaluate` hold the GIL unless called with
+  `release_gil=True` (the previous op-count heuristic, threshold 2000,
+  is removed; `release_gil=None` now means the same as `False`). Pass
+  `True` for long-running single work (huge exponents) so threads stay
+  live. Construction paths (`CompiledExpression(...)`,
+  `from_bytecode_json[_batch]`) no longer release the GIL. Batch APIs
+  (`evaluate_batch`, `evaluate_shared`, `evaluate_many`) keep their
+  documented two-phase contract: bind on the GIL, run the whole batch in
+  one GIL-free pass — the adaptive release heuristic is gone, and
+  whether the GIL is held is decided explicitly at each call site.
+- **Perf:** variable binding dispatches on the Python value type before any
+  conversion attempt (`Decimal`/`float` no longer pay a doomed `i64`
+  extraction), the needed-variable list is computed once per
+  `CompiledExpression`, and `VarId` names are `Arc<str>` (clones are
+  refcount bumps; bytecode JSON unchanged).
+- **Breaking:** unary minus now binds looser than power, matching
+  Python: `-2^2` and `-2 ** 2` are `-4` (previously `4`); a unary
+  minus in the exponent works in any spelling (`2 ** -2 == 0.25`).
+- **Breaking:** number literals no longer swallow a leading minus:
+  `2-3` parses as `2 - 3` (was a parse error), and spacing no longer
+  affects semantics (`2^-2^2` == `2 ^ -2 ^ 2`, both `0.0625`).
+- **Breaking:** `not` now binds looser than power (Python semantics):
+  `not 2 ^ 2` / `not 2 ** 2` are `not(2^2)` == `0` (previously
+  `(not 2) ^ 2`). `not -x` now parses — `not`'s operand accepts unary
+  `+`/`-`.
+- **Breaking (depth):** negative literals are now `Neg` AST nodes
+  instead of glued constants, so they nest one level deeper: `-1`
+  needs `max_depth >= 2` and `1--1` needs `>= 3` (was `2`); the
+  default `max_depth=15` is unaffected.
+- **Benchmarks:** `benchmarks/run_bench.py` (1000+ lines, monolith) is
+  split into focused modules — `fixtures.py` (scenarios, batch
+  workloads), `adapters.py` (per-library runners + verification gate),
+  `timing.py` (timing harness), `sections.py` (hetero batch, throughput
+  patterns, batch surfaces), `report.py` + `report_template.md`
+  (Jinja2-rendered REPORT.md). The CLI is unchanged; the capability
+  matrix is synced to the README (Power `^`/`**`, VarContext,
+  `functions=` user callables, GIL and security-model wording).
 
 ## [0.6.1] - 2026-12-17
 
@@ -91,8 +178,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `CompiledExpression.from_bytecode_json_batch(json_strs)`: deserialize many
-  bytecode JSON strings in one GIL-free call (fail-fast on the first invalid
-  JSON).
+  bytecode JSON strings in one call (fail-fast on the first invalid JSON).
 
 ### Fixed
 

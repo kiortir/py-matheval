@@ -3,6 +3,7 @@ use crate::parser::tokens::Tok;
 use lalrpop_util::ParseError;
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use std::sync::Arc;
 use uuid::Uuid;
 
 // External-token grammar: lexing lives in `tokens.rs` (logos, compile-time
@@ -28,6 +29,7 @@ extern {
         Plus => Tok::Plus,
         Minus => Tok::Minus,
         Star => Tok::Star,
+        StarStar => Tok::StarStar,
         Slash => Tok::Slash,
         SlashSlash => Tok::SlashSlash,
         Percent => Tok::Percent,
@@ -80,23 +82,27 @@ Add: Expr = {
 };
 
 Mul: Expr = {
-    <a:Mul> Star <b:Pow> => Expr::Mul(Box::new(a), Box::new(b)),
-    <a:Mul> Slash <b:Pow> => Expr::Div(Box::new(a), Box::new(b)),
-    <a:Mul> SlashSlash <b:Pow> => Expr::FloorDiv(Box::new(a), Box::new(b)),
-    <a:Mul> Percent <b:Pow> => Expr::Mod(Box::new(a), Box::new(b)),
-    <a:Pow> => a
+    <a:Mul> Star <b:Factor> => Expr::Mul(Box::new(a), Box::new(b)),
+    <a:Mul> Slash <b:Factor> => Expr::Div(Box::new(a), Box::new(b)),
+    <a:Mul> SlashSlash <b:Factor> => Expr::FloorDiv(Box::new(a), Box::new(b)),
+    <a:Mul> Percent <b:Factor> => Expr::Mod(Box::new(a), Box::new(b)),
+    <a:Factor> => a
 };
 
+// Python's `power` / `u_expr` chain (2026-12-28): both `^` and `**` are the
+// same right-associative power operator; unary ± / not sit ABOVE power, so
+// `-2 ** 2 == -(2 ** 2) == -4` while the exponent may carry a unary minus.
 Pow: Expr = {
-    <a:Unary> Caret <b:Pow> => Expr::Pow(Box::new(a), Box::new(b)), // right associative
-    <a:Unary> => a
+    <a:Primary> Caret <b:Factor> => Expr::Pow(Box::new(a), Box::new(b)),    // right associative
+    <a:Primary> StarStar <b:Factor> => Expr::Pow(Box::new(a), Box::new(b)), // ** == ^
+    <a:Primary> => a
 };
 
-Unary: Expr = {
-    Plus <e:Primary> => Expr::Pos(Box::new(e)),
-    Minus <e:Primary> => Expr::Neg(Box::new(e)),
-    Not <e:Primary> => Expr::Not(Box::new(e)),
-    Primary => <>,
+Factor: Expr = {
+    Plus <e:Factor> => Expr::Pos(Box::new(e)),
+    Minus <e:Factor> => Expr::Neg(Box::new(e)),
+    Not <e:Factor> => Expr::Not(Box::new(e)),
+    <p:Pow> => p
 };
 
 Primary: Expr = {
@@ -119,7 +125,7 @@ Number: Decimal = {
 Var: VarId = {
     LBrace <u:Uuid> RBrace =>
         VarId::Uuid(Uuid::from_str(u).unwrap()),
-    <n:Ident> => VarId::Name(n.to_string()),
+    <n:Ident> => VarId::Name(Arc::from(n)),
 };
 
 Args: Vec<Expr> = {

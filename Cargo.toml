@@ -1,6 +1,6 @@
 [package]
 name = "py_matheval"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 build = "build.rs"
 
@@ -14,13 +14,14 @@ pyo3 = { version = "0.28.2", features = [
     "rust_decimal",
     "uuid",
 ] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 uuid = { version = "1.10", features = ["serde", "v4", "v7"] }
 rust_decimal = { version = "1.33", features = ["maths"] }
 logos = "0.16.2"
 lalrpop-util = "0.23.1"
 pyo3-stub-gen = { version = "0.22.2", features = ["rust_decimal"], optional = true }
 serde_json = "1.0.149"
+ahash = "0.8"
 
 [features]
 default = ["extension-module"]

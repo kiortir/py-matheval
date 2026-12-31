@@ -3,6 +3,9 @@
 #
 #    maturin generate-ci github
 #
+# NOTE: the `test`, `freethreaded`, `test-freethreaded` and
+# `bench-typecheck` jobs are hand-maintained additions (the generator does
+# not emit them); re-apply after regenerating.
 name: CI
 
 on:
@@ -160,10 +163,72 @@ jobs:
           export PYO3_PYTHON=$(which python)
           export LD_LIBRARY_PATH=$(python -c 'import sysconfig;print(sysconfig.get_config_var("LIBDIR"))')
           cargo test --release --no-default-features
-      - name: Install project and pytest
-        run: pip install -e . pytest
+      - name: Install project, pytest and bench group
+        # --group: PEP 735 dependency-groups from pyproject.toml (pip >= 25.1);
+        # benchmarks/tests needs simpleeval/asteval/jinja2 to collect.
+        run: pip install -e . pytest --group bench
       - name: Python tests
         run: pytest
+
+  freethreaded:
+    # cp314t wheels: build inside the manylinux image, which ships a
+    # free-threaded CPython 3.14 (the generator cannot express this yet).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build wheel for CPython 3.14t
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64
+          args: --release --out dist -i 3.14t
+          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          manylinux: auto
+      - name: Upload wheels
+        uses: actions/upload-artifact@v6
+        with:
+          name: wheels-freethreaded-314t
+          path: dist
+
+  test-freethreaded:
+    # The suite under a truly GIL-free interpreter: exercises the concurrency
+    # behaviour that a GIL build cannot (VarContext snapshots, batch runs).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v7
+      - name: Set up free-threaded Python 3.14
+        run: uv python install 3.14t
+      - name: Build wheel for CPython 3.14t
+        # Test-only wheel: skip the manylinux compliance pass (host glibc is
+        # newer than manylinux_2_17) — this wheel is never published.
+        # Pinned: the generator emits no free-threaded jobs, this job is hand-
+        # maintained; pin the tool so the test wheel stays reproducible.
+        run: uvx --from "maturin==1.17.3" maturin build --release --out dist -i 3.14t --manylinux off
+      - name: Install wheel and pytest
+        run: |
+          uv venv --python 3.14t .venv-ft
+          uv pip install --python .venv-ft/bin/python pytest dist/py_matheval-*.whl
+      - name: Python tests (free-threaded)
+        # --pyargs: run the suite as installed with the wheel — a checkout
+        # copy of the package would shadow the installed extension module.
+        run: .venv-ft/bin/pytest --pyargs py_matheval.tests -q
+
+  bench-typecheck:
+    # Static analysis of the benchmarks package. No Rust build: uv pip
+    # install skips the project itself, and py_matheval resolves statically
+    # via the in-tree py.typed + generated _lib/__init__.pyi stub.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Install bench and typing groups
+        run: |
+          uv venv
+          uv pip install --group bench --group typing
+      - name: Typecheck benchmarks
+        run: .venv/bin/basedpyright benchmarks
 
   sdist:
     runs-on: ubuntu-latest
@@ -184,7 +249,7 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
-    needs: [linux, musllinux, windows, macos, sdist, test]
+    needs: [linux, musllinux, windows, macos, sdist, test, freethreaded, test-freethreaded]
     permissions:
       # Use to sign the release artifacts
       id-token: write

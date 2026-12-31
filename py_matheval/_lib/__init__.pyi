@@ -7,8 +7,11 @@ import typing
 __all__ = [
     "CompiledExpression",
     "GasExhaustedError",
+    "VarContext",
     "evaluate",
     "evaluate_batch",
+    "evaluate_many",
+    "evaluate_shared",
 ]
 
 @typing.final
@@ -21,6 +24,10 @@ class CompiledExpression:
     
     Create with `CompiledExpression(expression, max_depth=None)`, where
     `max_depth` bounds expression nesting depth (1..=1024, default 15).
+    
+    Pass `functions={"name": callable}` to any `evaluate` call to supply
+    user callables for names outside the builtin set — lazy binding,
+    `Decimal` args, built-in names rejected at bind time.
     Raises `ValueError` on parse failure, exceeded depth or out-of-range
     `max_depth`.
     
@@ -72,7 +79,7 @@ class CompiledExpression:
         Rebuild many compiled expressions from JSON strings in one call.
         
         Equivalent to calling `from_bytecode_json()` on each string, but
-        parses the whole list in a single GIL-free pass. The first invalid
+        parses the whole list in one call. The first invalid
         JSON raises `ValueError` and discards the whole batch. Rebuilt
         objects have no source (see `from_bytecode_json()`).
         
@@ -112,13 +119,14 @@ class CompiledExpression:
     def __eq__(self, other: builtins.object) -> builtins.bool: ...
     def __reduce__(self) -> tuple[typing.Any, tuple[builtins.str], tuple[typing.Optional[builtins.str], builtins.int]]: ...
     def __setstate__(self, state: tuple[typing.Optional[builtins.str], builtins.int]) -> None: ...
-    def evaluate(self, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+    def evaluate(self, vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
         r"""
         Evaluate the compiled expression.
         
         Args:
-            vars: Mapping of variable names (or `"{uuid}"` keys) to values
-                (`Decimal`, `int`, `float` or numeric `str`).
+            vars: A `dict` or `VarContext` mapping variable names (or
+                `"{uuid}"` keys) to values (`Decimal`, `int`, `float` or
+                numeric `str`); `None` for an empty context.
             gas: Optional gas limit. Light operations cost 1, arithmetic and
                 function calls cost 3, `a ^ b` costs 1 + ceil(|b|).
         
@@ -132,10 +140,28 @@ class CompiledExpression:
             RuntimeError: If a variable is not found.
             ValueError: If `gas` is negative.
         
+        Args:
+            vars: A `dict` or `VarContext`; the expression reads what it
+                needs and extra keys are ignored.
+            gas: Gas budget (default unmetered).
+            functions: User callables for names outside the builtin set;
+                lazy binding, unused entries inert, built-in names rejected.
+        
+        Raises:
+            GasExhaustedError: If `gas` runs out mid-expression.
+            ValueError: If `gas` is negative, or a `functions` name shadows
+                a built-in or is not a valid identifier.
         Example:
             >>> expr = CompiledExpression("a + b * 2")
             >>> expr.evaluate({"a": 1, "b": 5}, gas=100)
             Decimal('11')
+            >>> expr = CompiledExpression("double(a)")
+            >>> expr.evaluate({"a": 21}, functions={"double": lambda x: x * 2})
+            Decimal('42')
+        
+        By default the run executes while holding the GIL. Pass
+        `release_gil=True` to release the GIL for the run (explicit opt-in
+        for heavy work).
         """
 
 class GasExhaustedError(builtins.RuntimeError):
@@ -144,12 +170,50 @@ class GasExhaustedError(builtins.RuntimeError):
     """
     ...
 
-def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None) -> decimal.Decimal:
+@typing.final
+class VarContext:
+    r"""
+    A pre-converted variable table for repeated evaluation.
+    
+    Constructing or `update()`-ing converts every entry eagerly — values the
+    dict path would silently ignore as unused are rejected here. Evaluation
+    clones the converted table instead of re-reading Python values, so a
+    rule engine reusing one table skips conversion entirely.
+    
+    A `VarContext` is accepted anywhere a vars `dict` is accepted
+    (`CompiledExpression.evaluate`, `evaluate`, `evaluate_shared`,
+    `evaluate_batch`, `evaluate_many`). It is deliberately not a mapping and
+    is not picklable — the `dict` remains the portable form.
+    
+    Examples
+    --------
+    >>> from py_matheval import CompiledExpression, VarContext
+    >>> ctx = VarContext({"a": 1, "b": 5})
+    >>> CompiledExpression("a + b * 2").evaluate(ctx)
+    Decimal('11')
+    """
+    def __new__(cls, data: typing.Optional[dict[typing.Any, typing.Any]] = None) -> VarContext: ...
+    def update(self, data: dict) -> None:
+        r"""
+        Merge `data` into the table, converting every entry eagerly.
+        
+        The update is atomic: if any entry fails to convert, the table is
+        left unchanged.
+        """
+    def clear(self) -> None:
+        r"""
+        Remove every entry.
+        """
+    def __len__(self) -> builtins.int: ...
+    def __repr__(self) -> builtins.str: ...
+
+def evaluate(expression: builtins.str, vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, max_depth: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None, release_gil: typing.Optional[builtins.bool] = None) -> decimal.Decimal:
     r"""
     Compile and evaluate an expression in one step.
     
     Shortcut for `CompiledExpression(expression, max_depth).evaluate(vars,
-    gas)`; the compiled form is not retained.
+    gas, functions, release_gil)`; the compiled form is not retained. By
+    default the run holds the GIL; `release_gil=True` releases it.
     
     Example:
         >>> import py_matheval
@@ -157,27 +221,89 @@ def evaluate(expression: builtins.str, vars: typing.Optional[dict[typing.Any, ty
         Decimal('1024')
     """
 
-def evaluate_batch(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[dict[typing.Any, typing.Any]] = None, gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+def evaluate_batch(pairs: typing.Sequence[tuple[CompiledExpression, typing.Optional[typing.Any]]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
     r"""
-    Evaluate many compiled expressions against a single set of variables.
+    Evaluate many `(expression, vars)` pairs in one call.
+    
+    Each pair binds its own context against that expression's cached needed
+    names — no union, no bytecode rescan. All contexts are bound while the
+    GIL is held, then every run executes in a single GIL-free pass.
+    
+    Args:
+        pairs: A list of `(expression, vars)` tuples; `vars` is a dict,
+            `VarContext` or `None` for an empty context.
+        gas: Gas limit, renewed for each pair.
+    
+    Raises:
+        GasExhaustedError: If any run exceeds `gas`.
+        RuntimeError: If any run fails (e.g. unknown variable).
+        TypeError: If any vars value cannot be converted to Decimal.
+        ValueError: If `gas` is negative.
+    
+    Note:
+        All N contexts are alive during the run phase (O(N) memory).
+    
+    Example:
+        >>> expr = CompiledExpression("a + b * 2")
+        >>> py_matheval.evaluate_batch([(expr, {"a": 1, "b": 5})])
+        [Decimal('11')]
+    """
+
+def evaluate_many(expr: CompiledExpression, dicts: typing.Sequence[typing.Optional[typing.Any]], gas: typing.Optional[builtins.int] = None) -> builtins.list[decimal.Decimal]:
+    r"""
+    Evaluate one expression against many variable dicts in one call.
+    
+    Every context is bound while the GIL is held, then every run executes in
+    a single GIL-free pass — one GIL release per batch instead of one per
+    dict. Semantics match calling `.evaluate(vars, gas)` on each dict in
+    order; the first failure raises and discards the whole batch.
+    
+    Args:
+        expr: The `CompiledExpression` to evaluate.
+        dicts: One variables argument per result entry (`dict`,
+            `VarContext` or `None`); `None` entries evaluate with an empty
+            context.
+        gas: Gas limit, renewed for each dict.
+    
+    Raises:
+        GasExhaustedError: If any run exceeds `gas`.
+        RuntimeError: If any run fails (e.g. unknown variable).
+        TypeError: If any dict value cannot be converted to Decimal.
+        ValueError: If `gas` is negative.
+    
+    Note:
+        All N contexts are alive during the run phase (O(N) memory).
+    
+    Example:
+        >>> expr = CompiledExpression("a + b * 2")
+        >>> py_matheval.evaluate_many(expr, [{"a": 1, "b": 5}, {"a": 2, "b": 5}])
+        [Decimal('11'), Decimal('12')]
+    """
+
+def evaluate_shared(expressions: typing.Sequence[CompiledExpression], vars: typing.Optional[typing.Any] = None, gas: typing.Optional[builtins.int] = None, functions: typing.Optional[dict[typing.Any, typing.Any]] = None) -> builtins.list[decimal.Decimal]:
+    r"""
+    Evaluate many compiled expressions against a single shared variable
+    context.
     
     Builds the variable context once, then runs every expression in one
     call, releasing the GIL for the whole batch. Semantics match calling
-    `.evaluate(vars, gas)` on each expression in order; the first failing
-    expression raises and discards the whole batch.
+    `.evaluate(vars, gas, functions)` on each expression in order; the first
+    failing expression raises and discards the whole batch.
     
     Args:
         expressions: A list of `CompiledExpression` objects.
-        vars: Variables shared by all expressions.
+        vars: A `dict` or `VarContext` shared by all expressions.
         gas: Gas limit renewed for each expression.
+        functions: User callables shared by all expressions; every name any
+            expression calls must be present, unused entries are inert.
     
     Raises:
         GasExhaustedError: If any expression exceeds `gas`.
         RuntimeError: If any expression fails (e.g. unknown variable).
-        ValueError: If `gas` is negative.
+        ValueError: If `gas` is negative or a function name shadows a built-in.
     
     Example:
         >>> exprs = [CompiledExpression("a + 1"), CompiledExpression("a * 2")]
-        >>> py_matheval.evaluate_batch(exprs, {"a": 2})
+        >>> py_matheval.evaluate_shared(exprs, {"a": 2})
         [Decimal('3'), Decimal('4')]
     """

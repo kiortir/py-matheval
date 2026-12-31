@@ -1,9 +1,12 @@
 //! Logos-based tokenizer for the expression grammar.
 //!
 //! Replaces the LALRPOP built-in matcher (runtime-compiled terminal regexes)
-//! with a compile-time DFA. Token literals are transferred verbatim from
-//! `grammar.lalrpop`; `Display` prints the canonical token text so that
-//! lalrpop's `Unrecognized token \`X\`` error format stays identical.
+//! with a compile-time DFA. Token literals mirror `grammar.lalrpop` with two
+//! deliberate deviations: `**` was added (power synonym of `^`), and the
+//! number literal no longer swallows a leading minus (Python-style: `-` is
+//! always a separate `Minus` token, so spacing never changes meaning).
+//! `Display` prints the canonical token text so that lalrpop's
+//! `Unrecognized token \`X\`` error format stays identical.
 
 use logos::Logos;
 use std::fmt;
@@ -46,6 +49,8 @@ pub enum Tok<'input> {
     Minus,
     #[token("*")]
     Star,
+    #[token("**")]
+    StarStar,
     #[token("/")]
     Slash,
     #[token("//")]
@@ -68,7 +73,7 @@ pub enum Tok<'input> {
     #[regex(r"[a-zA-Z_][a-zA-Z0-9_]*")]
     Ident(&'input str),
 
-    #[regex(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")]
+    #[regex(r"\d+(\.\d+)?([eE][+-]?\d+)?")]
     Number(&'input str),
 
     #[regex(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")]
@@ -131,6 +136,7 @@ impl fmt::Display for Tok<'_> {
             Tok::Plus => write!(f, "+"),
             Tok::Minus => write!(f, "-"),
             Tok::Star => write!(f, "*"),
+            Tok::StarStar => write!(f, "**"),
             Tok::Slash => write!(f, "/"),
             Tok::SlashSlash => write!(f, "//"),
             Tok::Percent => write!(f, "%"),
@@ -162,7 +168,7 @@ mod tests {
 
     #[test]
     fn fixed_tokens() {
-        let got = toks("or and not ? : == != < <= > >= + - * / // % ^ ( ) , { }");
+        let got = toks("or and not ? : == != < <= > >= + - * ** / // % ^ ( ) , { }");
         let want: Vec<(Tok, &str)> = vec![
             (Tok::Or, "or"),
             (Tok::And, "and"),
@@ -178,6 +184,7 @@ mod tests {
             (Tok::Plus, "+"),
             (Tok::Minus, "-"),
             (Tok::Star, "*"),
+            (Tok::StarStar, "**"),
             (Tok::Slash, "/"),
             (Tok::SlashSlash, "//"),
             (Tok::Percent, "%"),
@@ -217,16 +224,16 @@ mod tests {
         assert_eq!(toks("1//2"), vec![(Tok::Number("1"), "1"), (Tok::SlashSlash, "//"), (Tok::Number("2"), "2")]);
         assert_eq!(toks("1<=2"), vec![(Tok::Number("1"), "1"), (Tok::Le, "<="), (Tok::Number("2"), "2")]);
         assert_eq!(toks("1==2"), vec![(Tok::Number("1"), "1"), (Tok::Eq, "=="), (Tok::Number("2"), "2")]);
+        assert_eq!(toks("1**2"), vec![(Tok::Number("1"), "1"), (Tok::StarStar, "**"), (Tok::Number("2"), "2")]);
+        assert_eq!(toks("2***3"), vec![(Tok::Number("2"), "2"), (Tok::StarStar, "**"), (Tok::Star, "*"), (Tok::Number("3"), "3")]);
     }
 
     #[test]
-    fn glued_minus_digit_wins_over_binary_minus() {
-        // Replicates the built-in matcher: `-3` is a longer match than `-`.
-        assert_eq!(toks("2-3"), vec![(Tok::Number("2"), "2"), (Tok::Number("-3"), "-3")]);
-        // `--1`: the first `-` cannot extend into a number, so it is Minus.
-        assert_eq!(toks("1--1"), vec![(Tok::Number("1"), "1"), (Tok::Minus, "-"), (Tok::Number("-1"), "-1")]);
-        // Leading `-1` at input start is a negative number literal.
-        assert_eq!(toks("-1"), vec![(Tok::Number("-1"), "-1")]);
+    fn minus_is_always_a_separate_token() {
+        // Python-style: `-` lexes as Minus; there are no glued negative literals.
+        assert_eq!(toks("2-3"), vec![(Tok::Number("2"), "2"), (Tok::Minus, "-"), (Tok::Number("3"), "3")]);
+        assert_eq!(toks("1--1"), vec![(Tok::Number("1"), "1"), (Tok::Minus, "-"), (Tok::Minus, "-"), (Tok::Number("1"), "1")]);
+        assert_eq!(toks("-1"), vec![(Tok::Minus, "-"), (Tok::Number("1"), "1")]);
     }
 
     #[test]
@@ -245,7 +252,8 @@ mod tests {
         assert_eq!(Tok::Star.to_string(), "*");
         assert_eq!(Tok::Or.to_string(), "or");
         assert_eq!(Tok::SlashSlash.to_string(), "//");
-        assert_eq!(Tok::Number("-3").to_string(), "-3");
+        assert_eq!(Tok::StarStar.to_string(), "**");
+        assert_eq!(Tok::Number("3").to_string(), "3");
         assert_eq!(Tok::Ident("min").to_string(), "min");
     }
 

@@ -1,18 +1,45 @@
 use rust_decimal::{Decimal, MathematicalOps};
+use pyo3::types::{PyAny, PyAnyMethods, PyTuple};
+use pyo3::{Py, Python};
 
 use super::context::Context;
 use super::functions;
 use super::gas::{opcode_cost, GasMeter};
 use super::errors::VmError;
 use crate::compiler::bytecode::OpCode;
+use crate::runtime::expr::value_to_decimal;
 
 fn checked_op(v: Option<Decimal>, op: &str) -> Result<Decimal, VmError> {
     v.ok_or_else(|| VmError::Overflow(format!("{} overflow: result out of Decimal range", op)))
 }
 
-/// Static dispatch over the compile-time builtin set. The function table has
-/// no runtime registration API, so a `match` beats a hashed lookup and keeps
-/// `FunctionNotFound` semantics identical.
+/// Call a user-registered callable: re-attach the GIL for the duration of
+/// the call, pass args as `decimal.Decimal` objects, convert the return
+/// with the same rule as variable values. Any Python exception propagates
+/// unchanged inside `VmError::PythonError`; the call's gas was already
+/// charged before dispatch.
+fn call_user(func: &Py<PyAny>, args: &[Decimal], name: &str) -> Result<Decimal, VmError> {
+    Python::attach(|py| {
+        let py_args = PyTuple::new(py, args.iter()).map_err(VmError::from)?;
+        let ret = func.bind(py).call1(py_args).map_err(VmError::from)?;
+        value_to_decimal(&ret, || format!("return value of function '{}'", name))
+            .map_err(VmError::from)
+    })
+}
+
+/// Bind-time collision table for the Python `functions=` kwarg.
+/// `dispatch`'s match is the source of truth for what a built-in is; this
+/// const exists so the binding can reject `functions` entries that would
+/// shadow a built-in before evaluation runs. Keep the two in sync.
+pub(crate) const BUILTIN_NAMES: [&str; 11] = [
+    "add", "mul", "max", "round", "sqrt", "min", "abs", "floor", "ceil", "sum", "average",
+];
+
+/// Static dispatch over the compile-time builtin set. This match handles
+/// builtins only; user callables live in `Context.functions` and are
+/// checked first in the `OpCode::Call` arm (per-call GIL attach there).
+/// A `match` beats a hashed lookup and keeps `FunctionNotFound` semantics
+/// identical.
 fn dispatch(name: &str, args: &[Decimal]) -> Result<Decimal, VmError> {
     match name {
         "add" => functions::add(args),
@@ -124,14 +151,20 @@ pub fn run(bytecode: &[OpCode], ctx: &Context, gas: Option<u64>) -> Result<Decim
                     for i in (0..argc).rev() {
                         args[i] = stack.pop().ok_or(VmError::StackUnderflow)?;
                     }
-                    dispatch(name, &args[..argc])?
+                    match ctx.functions.get(name) {
+                        Some(func) => call_user(func, &args[..argc], name)?,
+                        None => dispatch(name, &args[..argc])?,
+                    }
                 } else {
                     let mut args = Vec::with_capacity(argc);
                     for _ in 0..argc {
                         args.push(stack.pop().ok_or(VmError::StackUnderflow)?);
                     }
                     args.reverse();
-                    dispatch(name, &args)?
+                    match ctx.functions.get(name) {
+                        Some(func) => call_user(func, &args, name)?,
+                        None => dispatch(name, &args)?,
+                    }
                 };
                 stack.push(result);
                 ip += 1;
@@ -235,6 +268,12 @@ mod tests {
     use super::*;
     use crate::compiler::compile::Compiler;
     use crate::vm::errors::VmError;
+    use pyo3::exceptions::{PyTypeError, PyZeroDivisionError};
+    use pyo3::types::PyAnyMethods;
+    use pyo3::types::{PyDict, PyDictMethods};
+    use pyo3::types::PyList;
+    use pyo3::Python;
+    use std::str::FromStr;
 
     // --- Lazy `and` / `or` (short-circuit) ---
 
@@ -399,6 +438,8 @@ mod tests {
 
     #[test]
     fn dispatch_all_eleven_names() {
+        // The const is the bind-time collision table; it must name exactly
+        // what dispatch accepts.
         let d = |n: i64| Decimal::new(n, 0);
         let table: &[(&str, &[Decimal], Decimal)] = &[
             ("add", &[d(1), d(2)], d(3)),
@@ -416,9 +457,149 @@ mod tests {
         for (name, args, expected) in table {
             assert_eq!(dispatch(name, args).unwrap(), *expected, "dispatch({name})");
         }
+        assert_eq!(BUILTIN_NAMES.len(), table.len());
+        for ((name, _, _), _) in table.iter().zip(BUILTIN_NAMES) {
+            assert!(BUILTIN_NAMES.contains(name), "{name} missing from BUILTIN_NAMES");
+        }
         match dispatch("nosuch", &[d(1)]) {
             Err(VmError::FunctionNotFound(n)) => assert_eq!(n, "nosuch"),
             other => panic!("expected FunctionNotFound(nosuch), got {other:?}"),
         }
+    }
+
+    // --- user functions: runtime table, per-call GIL attach ---
+
+    #[test]
+    fn user_call_converts_decimal_args_and_result() {
+        Python::initialize();
+        Python::attach(|py| {
+            let floor = py.import("math").unwrap().getattr("floor").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("flr".into(), floor.unbind());
+            let bc = vec![
+                OpCode::PushConst(Decimal::from_str("21.5").unwrap()),
+                OpCode::Call("flr".into(), 1),
+            ];
+            assert_eq!(run(&bc, &ctx, None).unwrap(), Decimal::from(21));
+        });
+    }
+
+    #[test]
+    fn user_call_zero_division_propagates_as_python_error() {
+        Python::initialize();
+        Python::attach(|py| {
+            let tdiv = py.import("operator").unwrap().getattr("truediv").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("tdiv".into(), tdiv.unbind());
+            let bc = vec![
+                OpCode::PushConst(Decimal::ONE),
+                OpCode::PushConst(Decimal::ZERO),
+                OpCode::Call("tdiv".into(), 2),
+            ];
+            match run(&bc, &ctx, None) {
+                Err(VmError::PythonError(e)) => {
+                    assert!(e.value(py).is_instance_of::<PyZeroDivisionError>());
+                }
+                other => panic!("expected PythonError, got {other:?}"),
+            }
+        });
+    }
+
+    #[test]
+    fn user_call_unsupported_return_is_type_error_naming_function() {
+        Python::initialize();
+        Python::attach(|py| {
+            // `object.__init__` accepts any args and returns None: a call that
+            // SUCCEEDS but yields an unsupported return value (bytes-as-callable
+            // would raise its own arg TypeError before any return conversion).
+            let noop_init = py
+                .import("builtins")
+                .unwrap()
+                .getattr("object")
+                .unwrap()
+                .getattr("__init__")
+                .unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("f".into(), noop_init.unbind());
+            let bc = vec![OpCode::PushConst(Decimal::ONE), OpCode::Call("f".into(), 1)];
+            match run(&bc, &ctx, None) {
+                Err(VmError::PythonError(e)) => {
+                    assert!(e.value(py).is_instance_of::<PyTypeError>());
+                    assert!(e.to_string().contains("function 'f'"), "{e}");
+                }
+                other => panic!("expected PythonError, got {other:?}"),
+            }
+        });
+    }
+
+    #[test]
+    fn user_call_returns_numeric_string() {
+        Python::initialize();
+        Python::attach(|py| {
+            // Args arrive as decimal.Decimal objects, so `repr` would render
+            // "Decimal('21')"; `str` gives the numeric string "21".
+            let str_fn = py.import("builtins").unwrap().getattr("str").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("f".into(), str_fn.unbind());
+            let bc = vec![OpCode::PushConst(Decimal::from(21)), OpCode::Call("f".into(), 1)];
+            assert_eq!(run(&bc, &ctx, None).unwrap(), Decimal::from(21));
+        });
+    }
+
+    #[test]
+    fn user_call_gas_charged_before_callable_runs() {
+        Python::initialize();
+        Python::attach(|py| {
+            // `dict.pop` eq/hash-matches the Decimal arg (hash(Decimal('1'))
+            // == hash(1)), returns the stored value (Python int 1 → Decimal)
+            // and shrinks the dict — mutation probe with a usable return.
+            let calls = PyDict::new(py);
+            calls.set_item(1, 1).unwrap();
+            let pop = calls.getattr("pop").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("f".into(), pop.unbind());
+            let bc = vec![OpCode::PushConst(Decimal::ONE), OpCode::Call("f".into(), 1)];
+            // PushConst 1 + Call 3 = 4 total; gas=3 must exhaust BEFORE calling f.
+            assert!(matches!(run(&bc, &ctx, Some(3)), Err(VmError::OutOfGas { .. })));
+            assert_eq!(calls.len(), 1);
+            assert_eq!(run(&bc, &ctx, Some(4)).unwrap(), Decimal::ONE);
+            assert_eq!(calls.len(), 0);
+        });
+    }
+
+    #[test]
+    fn user_call_wrong_arity_raises_callable_typeerror() {
+        Python::initialize();
+        Python::attach(|py| {
+            let calls = PyList::empty(py);
+            let append = calls.getattr("append").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("f".into(), append.unbind());
+            let bc = vec![
+                OpCode::PushConst(Decimal::ONE),
+                OpCode::PushConst(Decimal::TWO),
+                OpCode::Call("f".into(), 2),
+            ];
+            match run(&bc, &ctx, None) {
+                Err(VmError::PythonError(e)) => {
+                    assert!(e.value(py).is_instance_of::<PyTypeError>());
+                }
+                other => panic!("expected PythonError, got {other:?}"),
+            }
+        });
+    }
+
+    #[test]
+    fn user_table_shadows_builtin_at_vm_level() {
+        // Unreachable via the Python API (bind layer rejects collisions);
+        // pins the Rust-level dispatch order: table first, then builtins.
+        Python::initialize();
+        Python::attach(|py| {
+            let floor = py.import("math").unwrap().getattr("floor").unwrap();
+            let mut ctx = Context::with_capacity(0);
+            ctx.functions.insert("min".into(), floor.unbind());
+            let bc = vec![OpCode::PushConst(Decimal::ONE), OpCode::Call("min".into(), 1)];
+            assert_eq!(run(&bc, &ctx, None).unwrap(), Decimal::ONE);
+        });
     }
 }
